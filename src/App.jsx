@@ -20,7 +20,7 @@ import MatrixTable from './components/MatrixTable';
 import {
   buildSurveyorMatrix,
   extractLocationOptions,
-  exportMatrixExcel,
+  exportSubmissionsExcel,
 } from './utils/dataProcessor';
 
 const STORAGE_KEY = 'surveyor_dashboard_projects_v2';
@@ -419,13 +419,14 @@ export default function App() {
             <button
               type="button"
               onClick={() =>
-                exportMatrixExcel({
-                  matrix,
-                  viewMode: hasForm2 ? viewMode : 'form1',
+                exportSubmissionsExcel({
+                  form1Records: activeCache.form1Records,
+                  form2Records: activeCache.form2Records,
+                  form1Config: activeProject.form1,
+                  form2Config: activeProject.form2,
                   hasForm2,
+                  viewMode: hasForm2 ? viewMode : 'form1',
                   projectLabel: activeProject.label,
-                  form1Name: activeProject.form1.name || 'Form 1',
-                  form2Name: activeProject.form2.name || 'Form 2',
                   filters: {
                     selectedState,
                     selectedDistrict,
@@ -438,8 +439,8 @@ export default function App() {
               disabled={matrix.rows.length === 0}
               title={
                 hasActiveFilters
-                  ? 'Export filtered data to Excel (.xlsx)'
-                  : 'Export all data to Excel (.xlsx)'
+                  ? 'Export filtered form submissions to Excel (.xlsx)'
+                  : 'Export all form submissions to Excel (.xlsx)'
               }
               className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs font-medium text-[#1D1D1F] shadow-sm hover:bg-[#F5F5F7] disabled:opacity-50 transition"
             >

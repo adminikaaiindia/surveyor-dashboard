@@ -377,6 +377,193 @@ export function exportMatrixCsv({ matrix, viewMode, form1Name, form2Name }) {
 }
 
 /**
+ * Filter raw form records using the exact same criteria as the dashboard matrix.
+ */
+export function filterFormRecords(
+  records = [],
+  config,
+  { startDate = '', endDate = '', selectedState = '', selectedDistrict = '', searchQuery = '' } = {}
+) {
+  if (!Array.isArray(records) || !config) return [];
+  const {
+    surveyorField,
+    dateField,
+    stateField,
+    districtField,
+    stateLabels,
+    districtLabels,
+    defaultState,
+    defaultDistrict,
+  } = config;
+  const query = searchQuery.trim().toLowerCase();
+
+  const filtered = [];
+  for (const rec of records) {
+    const rawDate = getFieldValue(rec, dateField);
+    const dateKey = normalizeDateKey(rawDate);
+    if (!dateKey) continue;
+
+    if (startDate && dateKey < startDate) continue;
+    if (endDate && dateKey > endDate) continue;
+
+    const stateVal = resolveLocationLabel(rec, stateField, stateLabels, defaultState);
+    const districtVal = resolveLocationLabel(rec, districtField, districtLabels, defaultDistrict);
+
+    if (selectedState && stateVal !== selectedState) continue;
+    if (selectedDistrict && districtVal !== selectedDistrict) continue;
+
+    const displayLabel = normalizeSurveyorLabel(getFieldValue(rec, surveyorField));
+    if (query && !displayLabel.toLowerCase().includes(query)) continue;
+
+    filtered.push({
+      record: rec,
+      stateVal,
+      districtVal,
+      dateKey,
+      surveyor: displayLabel,
+    });
+  }
+  return filtered;
+}
+
+/**
+ * Format a single cell value safely for Excel (.xlsx) export (handles arrays/objects and 32,767-char limit).
+ */
+function formatExcelCell(val) {
+  if (val == null) return '';
+  if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+    const str = typeof val === 'string' ? val : val;
+    return typeof str === 'string' && str.length > 32000 ? `${str.slice(0, 32000)}...` : str;
+  }
+  if (Array.isArray(val)) {
+    if (val.length === 0) return '';
+    const allPrimitive = val.every((item) => item == null || typeof item !== 'object');
+    const joined = allPrimitive ? val.filter((v) => v != null).join(', ') : JSON.stringify(val);
+    return joined.length > 32000 ? `${joined.slice(0, 32000)}...` : joined;
+  }
+  const str = JSON.stringify(val);
+  return str.length > 32000 ? `${str.slice(0, 32000)}...` : str;
+}
+
+/**
+ * Sanitize an Excel worksheet name (max 31 chars, no invalid characters).
+ */
+function sanitizeSheetName(raw, fallback = 'Submissions') {
+  const cleaned = String(raw || fallback)
+    .replace(/[\\/?*[\]:]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return (cleaned || fallback).slice(0, 31);
+}
+
+/**
+ * Build a worksheet from filtered Kobo form submission records.
+ */
+function buildSubmissionsSheet(filteredItems) {
+  if (!filteredItems.length) {
+    return XLSX.utils.aoa_to_sheet([['No matching submissions for the selected filters']]);
+  }
+
+  // Collect all unique keys across filtered records preserving order
+  const keySet = new Set();
+  for (const { record } of filteredItems) {
+    if (record && typeof record === 'object') {
+      for (const k of Object.keys(record)) {
+        keySet.add(k);
+      }
+    }
+  }
+
+  // Put readable State & District columns right up front, followed by all form fields
+  const rawKeys = Array.from(keySet);
+  const headers = ['State', 'District', ...rawKeys];
+  const aoa = [headers];
+
+  for (const { record, stateVal, districtVal } of filteredItems) {
+    const row = [stateVal || '', districtVal || ''];
+    for (const k of rawKeys) {
+      row.push(formatExcelCell(record?.[k]));
+    }
+    aoa.push(row);
+  }
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = headers.map((h) => ({
+    wch: Math.min(Math.max(String(h).length + 2, 14), 36),
+  }));
+  return ws;
+}
+
+/**
+ * Export filtered raw form submission data to an Excel (.xlsx) workbook.
+ * Respects active State, District, Date Range, Surveyor Search, and View Mode filters.
+ */
+export function exportSubmissionsExcel({
+  form1Records = [],
+  form2Records = [],
+  form1Config,
+  form2Config,
+  hasForm2 = false,
+  viewMode = 'split',
+  projectLabel = 'Submissions',
+  filters = {},
+}) {
+  const effectiveViewMode = hasForm2 ? viewMode : 'form1';
+  const includeForm1 = effectiveViewMode !== 'form2';
+  const includeForm2 = hasForm2 && effectiveViewMode !== 'form1';
+
+  const wb = XLSX.utils.book_new();
+  const usedNames = new Set();
+
+  const addUniqueSheet = (ws, preferredName, fallback) => {
+    let base = sanitizeSheetName(preferredName, fallback);
+    let name = base;
+    let idx = 2;
+    while (usedNames.has(name.toLowerCase())) {
+      const suffix = ` (${idx++})`;
+      name = `${base.slice(0, 31 - suffix.length)}${suffix}`;
+    }
+    usedNames.add(name.toLowerCase());
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  };
+
+  if (includeForm1) {
+    const f1Filtered = filterFormRecords(form1Records, form1Config, filters);
+    const shortName1 = form1Config?.name?.includes(' - ')
+      ? form1Config.name.split(' - ').pop()
+      : form1Config?.name || 'Form 1';
+    addUniqueSheet(buildSubmissionsSheet(f1Filtered), shortName1, 'Form 1');
+  }
+
+  if (includeForm2) {
+    const f2Filtered = filterFormRecords(form2Records, form2Config, filters);
+    const shortName2 = form2Config?.name?.includes(' - ')
+      ? form2Config.name.split(' - ').pop()
+      : form2Config?.name || 'Form 2';
+    addUniqueSheet(buildSubmissionsSheet(f2Filtered), shortName2, 'Form 2');
+  }
+
+  const sanitizeFile = (str) =>
+    String(str || '')
+      .trim()
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+
+  const fileParts = [sanitizeFile(projectLabel), 'Submissions'];
+  if (hasForm2 && effectiveViewMode === 'form1') {
+    fileParts.push(sanitizeFile(form1Config?.name?.split(' - ').pop() || 'Form1'));
+  } else if (hasForm2 && effectiveViewMode === 'form2') {
+    fileParts.push(sanitizeFile(form2Config?.name?.split(' - ').pop() || 'Form2'));
+  }
+  if (filters.selectedState) fileParts.push(sanitizeFile(filters.selectedState));
+  if (filters.selectedDistrict) fileParts.push(sanitizeFile(filters.selectedDistrict));
+  if (!filters.selectedState && !filters.selectedDistrict) fileParts.push('All');
+  fileParts.push(new Date().toISOString().slice(0, 10));
+
+  XLSX.writeFile(wb, `${fileParts.join('-')}.xlsx`);
+}
+
+/**
  * Export filtered matrix table to an Excel (.xlsx) workbook with a Daily Matrix sheet and Filter Summary sheet.
  */
 export function exportMatrixExcel({
