@@ -13,14 +13,49 @@ import {
   CheckCircle2,
   X,
   Building2,
+  MapPin,
 } from 'lucide-react';
 import ApiConfigModal from './components/ApiConfigModal';
 import MatrixTable from './components/MatrixTable';
-import { buildSurveyorMatrix, exportMatrixCsv } from './utils/dataProcessor';
+import {
+  buildSurveyorMatrix,
+  extractLocationOptions,
+  exportMatrixExcel,
+} from './utils/dataProcessor';
 
 const STORAGE_KEY = 'surveyor_dashboard_projects_v2';
 // Leave blank in client code: the backend proxy automatically uses KOBO_TOKEN from server env (.env locally / Cloudflare Pages Secret in production).
 const KOBO_TOKEN = '';
+
+const AKRSP_DISTRICT_LABELS = {
+  '1': 'Khandwa',
+  '2': 'Khargone',
+  '3': 'Burhanpur',
+  '4': 'Barwani',
+  '5': 'Dhar',
+};
+
+const CFI_STATE_LABELS = {
+  '1': 'Rajasthan',
+  '2': 'Telangana',
+  '3': 'Andhra Pradesh',
+  rajasthan: 'Rajasthan',
+  telangana: 'Telangana',
+  andhra_pradesh: 'Andhra Pradesh',
+};
+
+const CFI_DISTRICT_LABELS = {
+  '101': 'Jaisalmer',
+  '102': 'Barmer',
+  '201': 'Jayashankar Bhupalapalli (Mulugu)',
+  '301': 'East Godavari (ASR)',
+  '302': 'West Godavari (Eluru)',
+  jaisalmer: 'Jaisalmer',
+  barmer: 'Barmer',
+  jayashankar_bhupalapalli_mulugu: 'Jayashankar Bhupalapalli (Mulugu)',
+  east_godavari_asr: 'East Godavari (ASR)',
+  west_godavari_eluru: 'West Godavari (Eluru)',
+};
 
 const DEFAULT_PROJECTS = {
   akrsp: {
@@ -40,6 +75,11 @@ const DEFAULT_PROJECTS = {
       dataPath: 'results',
       surveyorField: '_submitted_by',
       dateField: '_submission_time',
+      stateField: '',
+      defaultState: 'Madhya Pradesh',
+      districtField: 'ident/id_district',
+      stateLabels: {},
+      districtLabels: AKRSP_DISTRICT_LABELS,
       detectedFields: [],
     },
     form2: {
@@ -55,6 +95,11 @@ const DEFAULT_PROJECTS = {
       dataPath: 'results',
       surveyorField: '_submitted_by',
       dateField: '_submission_time',
+      stateField: '',
+      defaultState: 'Madhya Pradesh',
+      districtField: 'ident/id_place/id_district',
+      stateLabels: {},
+      districtLabels: AKRSP_DISTRICT_LABELS,
       detectedFields: [],
     },
   },
@@ -75,6 +120,11 @@ const DEFAULT_PROJECTS = {
       dataPath: 'results',
       surveyorField: '_submitted_by',
       dateField: '_submission_time',
+      stateField: 'g_id/g_loc/state',
+      defaultState: '',
+      districtField: 'g_id/g_loc/district',
+      stateLabels: CFI_STATE_LABELS,
+      districtLabels: CFI_DISTRICT_LABELS,
       detectedFields: [],
     },
     form2: {
@@ -90,6 +140,11 @@ const DEFAULT_PROJECTS = {
       dataPath: 'results',
       surveyorField: '_submitted_by',
       dateField: '_submission_time',
+      stateField: 'g_id/g_loc/state',
+      defaultState: '',
+      districtField: 'g_id/g_loc/district',
+      stateLabels: CFI_STATE_LABELS,
+      districtLabels: CFI_DISTRICT_LABELS,
       detectedFields: [],
     },
   },
@@ -135,6 +190,8 @@ export default function App() {
   // View & Filter state
   const [viewMode, setViewMode] = useState('split'); // 'split' | 'combined' | 'form1' | 'form2'
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedState, setSelectedState] = useState('');
+  const [selectedDistrict, setSelectedDistrict] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [dateOrder, setDateOrder] = useState('desc');
@@ -204,6 +261,8 @@ export default function App() {
   const handleSwitchProject = (nextId) => {
     setActiveProjectId(nextId);
     setSearchQuery('');
+    setSelectedState('');
+    setSelectedDistrict('');
     setStartDate('');
     setEndDate('');
     if (!projects[nextId].form2?.url?.trim()) {
@@ -211,6 +270,19 @@ export default function App() {
     } else if (viewMode === 'form1' || viewMode === 'form2') {
       setViewMode('split');
     }
+  };
+
+  const handleStateChange = (nextState) => {
+    setSelectedState(nextState);
+    setSelectedDistrict('');
+  };
+
+  const clearAllFilters = () => {
+    setSelectedState('');
+    setSelectedDistrict('');
+    setSearchQuery('');
+    setStartDate('');
+    setEndDate('');
   };
 
   const handleSaveAndFetch = ({ form1, form2 }) => {
@@ -250,6 +322,24 @@ export default function App() {
     setEndDate(fmt(end));
   };
 
+  const locationOptions = useMemo(
+    () =>
+      extractLocationOptions({
+        form1Records: activeCache.form1Records,
+        form2Records: activeCache.form2Records,
+        form1Config: activeProject.form1,
+        form2Config: activeProject.form2,
+        selectedState,
+      }),
+    [
+      activeCache.form1Records,
+      activeCache.form2Records,
+      activeProject.form1,
+      activeProject.form2,
+      selectedState,
+    ]
+  );
+
   const matrix = useMemo(
     () =>
       buildSurveyorMatrix({
@@ -259,6 +349,8 @@ export default function App() {
         form2Config: activeProject.form2,
         startDate,
         endDate,
+        selectedState,
+        selectedDistrict,
         searchQuery,
         dateOrder,
         sortBy,
@@ -272,6 +364,8 @@ export default function App() {
       activeProject.form2,
       startDate,
       endDate,
+      selectedState,
+      selectedDistrict,
       searchQuery,
       dateOrder,
       sortBy,
@@ -279,6 +373,8 @@ export default function App() {
       caseInsensitiveMerge,
     ]
   );
+
+  const hasActiveFilters = Boolean(selectedState || selectedDistrict || searchQuery || startDate || endDate);
 
   const hasSyncErrors =
     (activeCache.form1Status && !activeCache.form1Status.ok) ||
@@ -323,17 +419,32 @@ export default function App() {
             <button
               type="button"
               onClick={() =>
-                exportMatrixCsv({
+                exportMatrixExcel({
                   matrix,
                   viewMode: hasForm2 ? viewMode : 'form1',
+                  hasForm2,
+                  projectLabel: activeProject.label,
                   form1Name: activeProject.form1.name || 'Form 1',
                   form2Name: activeProject.form2.name || 'Form 2',
+                  filters: {
+                    selectedState,
+                    selectedDistrict,
+                    startDate,
+                    endDate,
+                    searchQuery,
+                  },
                 })
               }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs font-medium text-[#1D1D1F] shadow-sm hover:bg-[#F5F5F7] transition"
+              disabled={matrix.rows.length === 0}
+              title={
+                hasActiveFilters
+                  ? 'Export filtered data to Excel (.xlsx)'
+                  : 'Export all data to Excel (.xlsx)'
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs font-medium text-[#1D1D1F] shadow-sm hover:bg-[#F5F5F7] disabled:opacity-50 transition"
             >
-              <Download className="h-3.5 w-3.5" />
-              Export CSV
+              <Download className="h-3.5 w-3.5 text-emerald-700" />
+              Export Excel
             </button>
 
             <button
@@ -523,8 +634,42 @@ export default function App() {
             </div>
           )}
 
-          {/* Search & Date Filters */}
+          {/* State, District, Search & Date Filters */}
           <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex items-center">
+              <MapPin className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#86868B]" />
+              <select
+                value={selectedState}
+                onChange={(e) => handleStateChange(e.target.value)}
+                aria-label="Filter by State"
+                className="rounded-xl border border-black/10 bg-[#FAFAFC] pl-8 pr-7 py-1.5 text-xs font-medium text-[#1D1D1F] focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              >
+                <option value="">All States</option>
+                {locationOptions.states.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="relative flex items-center">
+              <MapPin className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#86868B]" />
+              <select
+                value={selectedDistrict}
+                onChange={(e) => setSelectedDistrict(e.target.value)}
+                aria-label="Filter by District"
+                className="rounded-xl border border-black/10 bg-[#FAFAFC] pl-8 pr-7 py-1.5 text-xs font-medium text-[#1D1D1F] focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              >
+                <option value="">All Districts</option>
+                {locationOptions.districts.map((dist) => (
+                  <option key={dist} value={dist}>
+                    {dist}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86868B]" />
               <input
@@ -532,7 +677,7 @@ export default function App() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filter surveyor..."
-                className="w-44 rounded-xl border border-black/10 bg-[#FAFAFC] pl-8 pr-7 py-1.5 text-xs text-[#1D1D1F] focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                className="w-40 rounded-xl border border-black/10 bg-[#FAFAFC] pl-8 pr-7 py-1.5 text-xs text-[#1D1D1F] focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
               />
               {searchQuery && (
                 <button
@@ -591,6 +736,17 @@ export default function App() {
               <ArrowLeftRight className="h-3.5 w-3.5" />
               {dateOrder === 'desc' ? 'Newest first' : 'Oldest first'}
             </button>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 transition"
+              >
+                <X className="h-3.5 w-3.5" />
+                Clear
+              </button>
+            )}
           </div>
         </section>
 

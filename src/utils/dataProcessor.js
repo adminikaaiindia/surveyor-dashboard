@@ -1,3 +1,5 @@
+import * as XLSX from 'xlsx';
+
 /**
  * Safely extract a value from a record.
  * Checks direct property first (for Kobo group keys like "info/surveyor_name"),
@@ -18,6 +20,72 @@ export function getFieldValue(record, fieldPath) {
     }
     return undefined;
   }, record);
+}
+
+/**
+ * Format a raw location value (code or slug) into a human-readable label.
+ */
+export function resolveLocationLabel(record, fieldPath, labelMap = {}, defaultValue = '') {
+  const raw = fieldPath ? getFieldValue(record, fieldPath) : undefined;
+  if (raw == null || String(raw).trim() === '') {
+    return defaultValue || '';
+  }
+
+  const trimmed = String(raw).trim();
+  const lower = trimmed.toLowerCase();
+
+  if (labelMap && Object.prototype.hasOwnProperty.call(labelMap, trimmed)) {
+    return labelMap[trimmed];
+  }
+  if (labelMap && Object.prototype.hasOwnProperty.call(labelMap, lower)) {
+    return labelMap[lower];
+  }
+
+  // Fallback: convert snake_case slugs like "madhya_pradesh" to Title Case
+  if (trimmed.includes('_') && trimmed === lower) {
+    return trimmed
+      .split('_')
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  }
+
+  return trimmed;
+}
+
+/**
+ * Extract unique sorted State and District filter options across Form 1 and Form 2.
+ * When selectedState is provided, districts are cascaded to only those within that state.
+ */
+export function extractLocationOptions({
+  form1Records = [],
+  form2Records = [],
+  form1Config,
+  form2Config,
+  selectedState = '',
+}) {
+  const stateSet = new Set();
+  const districtSet = new Set();
+
+  const scan = (records, config) => {
+    if (!Array.isArray(records) || !config) return;
+    for (const rec of records) {
+      const stateVal = resolveLocationLabel(rec, config.stateField, config.stateLabels, config.defaultState);
+      const districtVal = resolveLocationLabel(rec, config.districtField, config.districtLabels, config.defaultDistrict);
+      if (stateVal) stateSet.add(stateVal);
+      if (districtVal && (!selectedState || stateVal === selectedState)) {
+        districtSet.add(districtVal);
+      }
+    }
+  };
+
+  scan(form1Records, form1Config);
+  scan(form2Records, form2Config);
+
+  return {
+    states: Array.from(stateSet).sort((a, b) => a.localeCompare(b)),
+    districts: Array.from(districtSet).sort((a, b) => a.localeCompare(b)),
+  };
 }
 
 /**
@@ -83,6 +151,8 @@ export function buildSurveyorMatrix({
   form2Config,
   startDate = '',
   endDate = '',
+  selectedState = '',
+  selectedDistrict = '',
   searchQuery = '',
   dateOrder = 'desc', // 'desc' (newest first) or 'asc'
   sortBy = 'grandTotal', // 'surveyor' | 'form1' | 'form2' | 'grandTotal' | 'activeDays' | 'date:<YYYY-MM-DD>'
@@ -90,13 +160,13 @@ export function buildSurveyorMatrix({
   caseInsensitiveMerge = true,
 }) {
   const dateSet = new Set();
-  const surveyorMap = new Map(); // canonicalKey -> { label, byDate: Map<date, {form1, form2, total}>, totalForm1, totalForm2, grandTotal }
+  const surveyorMap = new Map(); // canonicalKey -> { label, byDate: Map<date, {form1, form2, total}>, totalForm1, totalForm2, grandTotal, states, districts }
 
   let invalidDateCount = 0;
 
   const ingest = (records, config, formSlot) => {
     if (!Array.isArray(records) || !config) return;
-    const { surveyorField, dateField } = config;
+    const { surveyorField, dateField, stateField, districtField, stateLabels, districtLabels, defaultState, defaultDistrict } = config;
 
     for (const rec of records) {
       const rawDate = getFieldValue(rec, dateField);
@@ -108,6 +178,12 @@ export function buildSurveyorMatrix({
 
       if (startDate && dateKey < startDate) continue;
       if (endDate && dateKey > endDate) continue;
+
+      const stateVal = resolveLocationLabel(rec, stateField, stateLabels, defaultState);
+      const districtVal = resolveLocationLabel(rec, districtField, districtLabels, defaultDistrict);
+
+      if (selectedState && stateVal !== selectedState) continue;
+      if (selectedDistrict && districtVal !== selectedDistrict) continue;
 
       const rawSurveyor = getFieldValue(rec, surveyorField);
       const displayLabel = normalizeSurveyorLabel(rawSurveyor);
@@ -123,10 +199,14 @@ export function buildSurveyorMatrix({
           totalForm1: 0,
           totalForm2: 0,
           grandTotal: 0,
+          states: new Set(),
+          districts: new Set(),
         });
       }
 
       const entry = surveyorMap.get(canonicalKey);
+      if (stateVal) entry.states.add(stateVal);
+      if (districtVal) entry.districts.add(districtVal);
       if (!entry.byDate[dateKey]) {
         entry.byDate[dateKey] = { form1: 0, form2: 0, total: 0 };
       }
@@ -154,8 +234,12 @@ export function buildSurveyorMatrix({
   let rows = Array.from(surveyorMap.values())
     .map((entry) => {
       const activeDays = Object.keys(entry.byDate).length;
+      const stateLabel = Array.from(entry.states).sort((a, b) => a.localeCompare(b)).join(', ');
+      const districtLabel = Array.from(entry.districts).sort((a, b) => a.localeCompare(b)).join(', ');
       return {
         ...entry,
+        stateLabel,
+        districtLabel,
         activeDays,
         avgPerActiveDay: activeDays > 0 ? Number((entry.grandTotal / activeDays).toFixed(1)) : 0,
       };
@@ -290,4 +374,138 @@ export function exportMatrixCsv({ matrix, viewMode, form1Name, form2Name }) {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+/**
+ * Export filtered matrix table to an Excel (.xlsx) workbook with a Daily Matrix sheet and Filter Summary sheet.
+ */
+export function exportMatrixExcel({
+  matrix,
+  viewMode,
+  hasForm2 = true,
+  projectLabel = 'Surveyor Dashboard',
+  form1Name = 'Form 1',
+  form2Name = 'Form 2',
+  filters = {},
+}) {
+  const { dates, rows, columnTotals, summary } = matrix;
+  const effectiveViewMode = hasForm2 ? viewMode : 'form1';
+
+  const headers = ['Surveyor', 'State', 'District'];
+  if (hasForm2) {
+    headers.push(`${form1Name} Total`, `${form2Name} Total`, 'Combined Total', 'Active Days');
+  } else {
+    headers.push('Total Submissions', 'Active Days');
+  }
+
+  for (const d of dates) {
+    if (effectiveViewMode === 'split') {
+      headers.push(`${d} (${form1Name})`, `${d} (${form2Name})`, `${d} (Total)`);
+    } else {
+      headers.push(d);
+    }
+  }
+
+  const sheetData = [headers];
+
+  for (const row of rows) {
+    const line = [row.surveyor, row.stateLabel || '—', row.districtLabel || '—'];
+    if (hasForm2) {
+      line.push(row.totalForm1, row.totalForm2, row.grandTotal, row.activeDays);
+    } else {
+      line.push(row.grandTotal, row.activeDays);
+    }
+
+    for (const d of dates) {
+      const cell = row.byDate[d] || { form1: 0, form2: 0, total: 0 };
+      if (effectiveViewMode === 'split') {
+        line.push(cell.form1, cell.form2, cell.total);
+      } else if (effectiveViewMode === 'form1') {
+        line.push(cell.form1);
+      } else if (effectiveViewMode === 'form2') {
+        line.push(cell.form2);
+      } else {
+        line.push(cell.total);
+      }
+    }
+    sheetData.push(line);
+  }
+
+  // Daily Totals footer row
+  const footer = ['Daily Totals', filters.selectedState || 'All', filters.selectedDistrict || 'All'];
+  if (hasForm2) {
+    footer.push(summary.totalForm1, summary.totalForm2, summary.grandTotal, summary.totalDays);
+  } else {
+    footer.push(summary.grandTotal, summary.totalDays);
+  }
+
+  for (const d of dates) {
+    const ct = columnTotals[d] || { form1: 0, form2: 0, total: 0 };
+    if (effectiveViewMode === 'split') {
+      footer.push(ct.form1, ct.form2, ct.total);
+    } else if (effectiveViewMode === 'form1') {
+      footer.push(ct.form1);
+    } else if (effectiveViewMode === 'form2') {
+      footer.push(ct.form2);
+    } else {
+      footer.push(ct.total);
+    }
+  }
+  sheetData.push(footer);
+
+  const wb = XLSX.utils.book_new();
+  const matrixWs = XLSX.utils.aoa_to_sheet(sheetData);
+
+  // Auto-size columns cleanly based on header and content width
+  matrixWs['!cols'] = headers.map((h, colIdx) => {
+    let maxLen = String(h).length;
+    for (let r = 1; r < sheetData.length; r++) {
+      const cellVal = sheetData[r][colIdx];
+      const len = String(cellVal ?? '').length;
+      if (len > maxLen) maxLen = len;
+    }
+    return { wch: Math.min(Math.max(maxLen + 3, 12), 42) };
+  });
+
+  XLSX.utils.book_append_sheet(wb, matrixWs, 'Daily Matrix');
+
+  // Filter Summary sheet
+  const summaryRows = [
+    ['Export Parameter', 'Value'],
+    ['Project', projectLabel],
+    ['State Filter', filters.selectedState || 'All States'],
+    ['District Filter', filters.selectedDistrict || 'All Districts'],
+    ['Start Date', filters.startDate || 'All'],
+    ['End Date', filters.endDate || 'All'],
+    ['Surveyor Search', filters.searchQuery || 'None'],
+    ['View Mode', effectiveViewMode],
+    ['Active Surveyors', summary.activeSurveyors],
+    ['Total Days', summary.totalDays],
+    ...(hasForm2
+      ? [
+          [`${form1Name} Total`, summary.totalForm1],
+          [`${form2Name} Total`, summary.totalForm2],
+          ['Combined Total', summary.grandTotal],
+        ]
+      : [['Total Submissions', summary.grandTotal]]),
+    ['Exported At', new Date().toLocaleString()],
+  ];
+
+  const summaryWs = XLSX.utils.aoa_to_sheet(summaryRows);
+  summaryWs['!cols'] = [{ wch: 28 }, { wch: 42 }];
+  XLSX.utils.book_append_sheet(wb, summaryWs, 'Filter Summary');
+
+  const sanitize = (str) =>
+    String(str || '')
+      .trim()
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+
+  const fileParts = [sanitize(projectLabel)];
+  if (filters.selectedState) fileParts.push(sanitize(filters.selectedState));
+  if (filters.selectedDistrict) fileParts.push(sanitize(filters.selectedDistrict));
+  if (!filters.selectedState && !filters.selectedDistrict) fileParts.push('All');
+  fileParts.push(new Date().toISOString().slice(0, 10));
+
+  XLSX.writeFile(wb, `${fileParts.join('-')}.xlsx`);
 }
