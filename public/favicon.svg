@@ -1,18 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <defs>
-    <linearGradient id="bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0A84FF"/>
-      <stop offset="100%" stop-color="#0055CC"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="12" y1="14" x2="24" y2="26" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#34D399"/>
-      <stop offset="100%" stop-color="#10B981"/>
-    </linearGradient>
-  </defs>
-  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)"/>
-  <rect x="3" y="3" width="58" height="58" rx="14" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.5"/>
-  <rect x="14" y="34" width="8.5" height="16" rx="3" fill="#FFFFFF" fill-opacity="0.72"/>
-  <rect x="27.75" y="25" width="8.5" height="25" rx="3" fill="#FFFFFF" fill-opacity="0.9"/>
-  <rect x="41.5" y="16" width="8.5" height="34" rx="3" fill="#FFFFFF"/>
-  <circle cx="18.25" cy="21" r="5.5" fill="url(#accent)" stroke="#FFFFFF" stroke-width="1.75"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <title>IKAAI Surveyor Dashboard Favicon</title>
+  <!-- High-contrast rounded squircle so the IKAAI mark pops in both light and dark browser tabs -->
+  <rect x="6" y="6" width="244" height="244" rx="56" fill="#FFFFFF" stroke="#0A5B8D" stroke-opacity="0.22" stroke-width="8"/>
+  <!-- Top stream (IKAAI Forest Green #0B6B2E) — slightly bolder optical cut for 16px legibility -->
+  <path
+    fill="#0B6B2E"
+    d="M72 38
+       H198
+       C209 38 218 47 218 58
+       V78
+       H96
+       C88.3 78 82 84.3 82 92
+       C82 99.7 88.3 106 96 106
+       H188
+       L168 122
+       H74
+       C53 122 36 105 36 84
+       V74
+       C36 54.1 52.1 38 72 38 Z"
+  />
+  <!-- Bottom stream (IKAAI Ocean Blue #0A5B8D) -->
+  <path
+    fill="#0A5B8D"
+    d="M184 218
+       H58
+       C47 218 38 209 38 198
+       V178
+       H160
+       C167.7 178 174 171.7 174 164
+       C174 156.3 167.7 150 160 150
+       H68
+       L88 134
+       H182
+       C203 134 220 151 220 172
+       V182
+       C220 201.9 203.9 218 184 218 Z"
+  />
 </svg>
