@@ -17,45 +17,13 @@ import {
 } from 'lucide-react';
 import ApiConfigModal from './components/ApiConfigModal';
 import MatrixTable from './components/MatrixTable';
-import {
-  buildSurveyorMatrix,
-  extractLocationOptions,
-  exportSubmissionsExcel,
-} from './utils/dataProcessor';
+import VillageTracker from './components/VillageTracker';
+import { buildSurveyorMatrix, exportMatrixCsv } from './utils/dataProcessor';
+import { buildVillageComparison, exportVillageCsv } from './utils/villageProcessor';
 
 const STORAGE_KEY = 'surveyor_dashboard_projects_v2';
-// Leave blank in client code: the backend proxy automatically uses KOBO_TOKEN from server env (.env locally / Cloudflare Pages Secret in production).
+// Leave blank in client code: the backend proxy automatically uses KOBO_TOKEN from server env (.env locally / Cloudflare Worker Secret in production).
 const KOBO_TOKEN = '';
-
-const AKRSP_DISTRICT_LABELS = {
-  '1': 'Khandwa',
-  '2': 'Khargone',
-  '3': 'Burhanpur',
-  '4': 'Barwani',
-  '5': 'Dhar',
-};
-
-const CFI_STATE_LABELS = {
-  '1': 'Rajasthan',
-  '2': 'Telangana',
-  '3': 'Andhra Pradesh',
-  rajasthan: 'Rajasthan',
-  telangana: 'Telangana',
-  andhra_pradesh: 'Andhra Pradesh',
-};
-
-const CFI_DISTRICT_LABELS = {
-  '101': 'Jaisalmer',
-  '102': 'Barmer',
-  '201': 'Jayashankar Bhupalapalli (Mulugu)',
-  '301': 'East Godavari (ASR)',
-  '302': 'West Godavari (Eluru)',
-  jaisalmer: 'Jaisalmer',
-  barmer: 'Barmer',
-  jayashankar_bhupalapalli_mulugu: 'Jayashankar Bhupalapalli (Mulugu)',
-  east_godavari_asr: 'East Godavari (ASR)',
-  west_godavari_eluru: 'West Godavari (Eluru)',
-};
 
 const DEFAULT_PROJECTS = {
   akrsp: {
@@ -75,11 +43,6 @@ const DEFAULT_PROJECTS = {
       dataPath: 'results',
       surveyorField: '_submitted_by',
       dateField: '_submission_time',
-      stateField: '',
-      defaultState: 'Madhya Pradesh',
-      districtField: 'ident/id_district',
-      stateLabels: {},
-      districtLabels: AKRSP_DISTRICT_LABELS,
       detectedFields: [],
     },
     form2: {
@@ -95,11 +58,6 @@ const DEFAULT_PROJECTS = {
       dataPath: 'results',
       surveyorField: '_submitted_by',
       dateField: '_submission_time',
-      stateField: '',
-      defaultState: 'Madhya Pradesh',
-      districtField: 'ident/id_place/id_district',
-      stateLabels: {},
-      districtLabels: AKRSP_DISTRICT_LABELS,
       detectedFields: [],
     },
   },
@@ -120,11 +78,6 @@ const DEFAULT_PROJECTS = {
       dataPath: 'results',
       surveyorField: '_submitted_by',
       dateField: '_submission_time',
-      stateField: 'g_id/g_loc/state',
-      defaultState: '',
-      districtField: 'g_id/g_loc/district',
-      stateLabels: CFI_STATE_LABELS,
-      districtLabels: CFI_DISTRICT_LABELS,
       detectedFields: [],
     },
     form2: {
@@ -140,11 +93,6 @@ const DEFAULT_PROJECTS = {
       dataPath: 'results',
       surveyorField: '_submitted_by',
       dateField: '_submission_time',
-      stateField: 'g_id/g_loc/state',
-      defaultState: '',
-      districtField: 'g_id/g_loc/district',
-      stateLabels: CFI_STATE_LABELS,
-      districtLabels: CFI_DISTRICT_LABELS,
       detectedFields: [],
     },
   },
@@ -179,6 +127,7 @@ function loadSavedProjects() {
 export default function App() {
   const [projects, setProjects] = useState(loadSavedProjects);
   const [activeProjectId, setActiveProjectId] = useState('akrsp');
+  const [activeTab, setActiveTab] = useState('surveyor'); // 'surveyor' | 'villages'
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Per-project fetched data cache
@@ -187,17 +136,23 @@ export default function App() {
     cfi: { form1Records: [], form2Records: [], loading: false, lastSyncedAt: null, form1Status: null, form2Status: null },
   });
 
-  // View & Filter state
+  // Surveyor Tab View & Filter state
   const [viewMode, setViewMode] = useState('split'); // 'split' | 'combined' | 'form1' | 'form2'
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedState, setSelectedState] = useState('');
-  const [selectedDistrict, setSelectedDistrict] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [dateOrder, setDateOrder] = useState('desc');
   const [sortBy, setSortBy] = useState('grandTotal');
   const [sortDir, setSortDir] = useState('desc');
   const [caseInsensitiveMerge, setCaseInsensitiveMerge] = useState(true);
+
+  // Villages Tab Filter & Sort state
+  const [villageGroupFilter, setVillageGroupFilter] = useState('all');
+  const [villageDistrictFilter, setVillageDistrictFilter] = useState('all');
+  const [villageStatusFilter, setVillageStatusFilter] = useState('all');
+  const [villageSearchQuery, setVillageSearchQuery] = useState('');
+  const [villageSortBy, setVillageSortBy] = useState('default');
+  const [villageSortDir, setVillageSortDir] = useState('asc');
 
   const activeProject = projects[activeProjectId];
   const activeCache = projectData[activeProjectId];
@@ -261,28 +216,18 @@ export default function App() {
   const handleSwitchProject = (nextId) => {
     setActiveProjectId(nextId);
     setSearchQuery('');
-    setSelectedState('');
-    setSelectedDistrict('');
     setStartDate('');
     setEndDate('');
+    setVillageGroupFilter('all');
+    setVillageDistrictFilter('all');
+    setVillageStatusFilter('all');
+    setVillageSearchQuery('');
+    setVillageSortBy('default');
     if (!projects[nextId].form2?.url?.trim()) {
       setViewMode('form1');
     } else if (viewMode === 'form1' || viewMode === 'form2') {
       setViewMode('split');
     }
-  };
-
-  const handleStateChange = (nextState) => {
-    setSelectedState(nextState);
-    setSelectedDistrict('');
-  };
-
-  const clearAllFilters = () => {
-    setSelectedState('');
-    setSelectedDistrict('');
-    setSearchQuery('');
-    setStartDate('');
-    setEndDate('');
   };
 
   const handleSaveAndFetch = ({ form1, form2 }) => {
@@ -307,6 +252,15 @@ export default function App() {
     }
   };
 
+  const handleVillageSort = (columnKey) => {
+    if (villageSortBy === columnKey) {
+      setVillageSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setVillageSortBy(columnKey);
+      setVillageSortDir(columnKey === 'name' || columnKey === 'district' ? 'asc' : 'desc');
+    }
+  };
+
   const applyQuickRange = (daysBack) => {
     if (daysBack === null) {
       setStartDate('');
@@ -322,24 +276,6 @@ export default function App() {
     setEndDate(fmt(end));
   };
 
-  const locationOptions = useMemo(
-    () =>
-      extractLocationOptions({
-        form1Records: activeCache.form1Records,
-        form2Records: activeCache.form2Records,
-        form1Config: activeProject.form1,
-        form2Config: activeProject.form2,
-        selectedState,
-      }),
-    [
-      activeCache.form1Records,
-      activeCache.form2Records,
-      activeProject.form1,
-      activeProject.form2,
-      selectedState,
-    ]
-  );
-
   const matrix = useMemo(
     () =>
       buildSurveyorMatrix({
@@ -349,8 +285,6 @@ export default function App() {
         form2Config: activeProject.form2,
         startDate,
         endDate,
-        selectedState,
-        selectedDistrict,
         searchQuery,
         dateOrder,
         sortBy,
@@ -364,8 +298,6 @@ export default function App() {
       activeProject.form2,
       startDate,
       endDate,
-      selectedState,
-      selectedDistrict,
       searchQuery,
       dateOrder,
       sortBy,
@@ -374,11 +306,58 @@ export default function App() {
     ]
   );
 
-  const hasActiveFilters = Boolean(selectedState || selectedDistrict || searchQuery || startDate || endDate);
+  const villageComparison = useMemo(
+    () =>
+      buildVillageComparison({
+        projectId: activeProjectId,
+        form1Records: activeCache.form1Records,
+        form2Records: activeCache.form2Records,
+        form1Config: activeProject.form1,
+        form2Config: activeProject.form2,
+        groupFilter: villageGroupFilter,
+        districtFilter: villageDistrictFilter,
+        statusFilter: villageStatusFilter,
+        searchQuery: villageSearchQuery,
+        sortBy: villageSortBy,
+        sortDir: villageSortDir,
+      }),
+    [
+      activeProjectId,
+      activeCache.form1Records,
+      activeCache.form2Records,
+      activeProject.form1,
+      activeProject.form2,
+      villageGroupFilter,
+      villageDistrictFilter,
+      villageStatusFilter,
+      villageSearchQuery,
+      villageSortBy,
+      villageSortDir,
+    ]
+  );
 
   const hasSyncErrors =
     (activeCache.form1Status && !activeCache.form1Status.ok) ||
     (activeCache.form2Status && !activeCache.form2Status.ok);
+
+  const handleExport = () => {
+    if (activeTab === 'villages') {
+      exportVillageCsv({
+        comparison: villageComparison,
+        projectLabel: activeProject.label,
+        hasForm2,
+        form1Name: activeProject.form1.name || 'Form 1',
+        form2Name: activeProject.form2.name || 'Form 2',
+      });
+    } else {
+      exportMatrixCsv({
+        matrix,
+        viewMode: hasForm2 ? viewMode : 'form1',
+        form1Name: activeProject.form1.name || 'Form 1',
+        form2Name: activeProject.form2.name || 'Form 2',
+      });
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F]">
@@ -392,7 +371,7 @@ export default function App() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base font-semibold tracking-tight text-[#1D1D1F]">
-                  Surveyor Daily Submissions
+                  Surveyor &amp; Village Dashboard
                 </h1>
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -418,34 +397,11 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() =>
-                exportSubmissionsExcel({
-                  form1Records: activeCache.form1Records,
-                  form2Records: activeCache.form2Records,
-                  form1Config: activeProject.form1,
-                  form2Config: activeProject.form2,
-                  hasForm2,
-                  viewMode: hasForm2 ? viewMode : 'form1',
-                  projectLabel: activeProject.label,
-                  filters: {
-                    selectedState,
-                    selectedDistrict,
-                    startDate,
-                    endDate,
-                    searchQuery,
-                  },
-                })
-              }
-              disabled={matrix.rows.length === 0}
-              title={
-                hasActiveFilters
-                  ? 'Export filtered form submissions to Excel (.xlsx)'
-                  : 'Export all form submissions to Excel (.xlsx)'
-              }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs font-medium text-[#1D1D1F] shadow-sm hover:bg-[#F5F5F7] disabled:opacity-50 transition"
+              onClick={handleExport}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs font-medium text-[#1D1D1F] shadow-sm hover:bg-[#F5F5F7] transition"
             >
-              <Download className="h-3.5 w-3.5 text-emerald-700" />
-              Export Excel
+              <Download className="h-3.5 w-3.5" />
+              Export CSV
             </button>
 
             <button
@@ -461,8 +417,9 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-[1600px] px-5 py-5 space-y-5">
-        {/* Project Switcher Bar: AKRSP (Goat & Poultry) | Child Fund India */}
+        {/* Project Switcher (AKRSP | Child Fund India) + View Tabs (Surveyor | Villages) */}
         <section className="flex flex-wrap items-center justify-between gap-3">
+          {/* Project Switcher */}
           <div className="inline-flex flex-wrap items-center gap-2 rounded-2xl border border-black/[0.07] bg-white p-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
             {PROJECT_ORDER.map((pid) => {
               const proj = projects[pid];
@@ -475,7 +432,7 @@ export default function App() {
                   key={pid}
                   type="button"
                   onClick={() => handleSwitchProject(pid)}
-                  className={`inline-flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-left transition ${
+                  className={`inline-flex items-center gap-2.5 rounded-xl px-4 py-2 text-left transition ${
                     isActive
                       ? 'bg-[#0071E3] text-white shadow-sm'
                       : 'text-[#1D1D1F] hover:bg-[#F5F5F7]'
@@ -500,12 +457,42 @@ export default function App() {
             })}
           </div>
 
-          {activeCache.loading && (
-            <div className="inline-flex items-center gap-2 text-xs font-medium text-[#0071E3]">
-              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-              Fetching latest submissions from KoboToolbox...
-            </div>
-          )}
+          {/* Primary Tabs: Surveyor | Villages */}
+          <div className="inline-flex items-center gap-1 rounded-2xl border border-black/[0.07] bg-white p-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+            <button
+              type="button"
+              onClick={() => setActiveTab('surveyor')}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                activeTab === 'surveyor'
+                  ? 'bg-[#1D1D1F] text-white shadow-sm'
+                  : 'text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" />
+              <span>Surveyor</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('villages')}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                activeTab === 'villages'
+                  ? 'bg-[#1D1D1F] text-white shadow-sm'
+                  : 'text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]'
+              }`}
+            >
+              <MapPin className="h-3.5 w-3.5" />
+              <span>Villages</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+                  activeTab === 'villages'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[#F5F5F7] text-[#6E6E73]'
+                }`}
+              >
+                {villageComparison.summary.completedCount}/{villageComparison.summary.totalSampleVillages}
+              </span>
+            </button>
+          </div>
         </section>
 
         {/* Sync Error Alert */}
@@ -528,274 +515,253 @@ export default function App() {
           </div>
         )}
 
-        {/* KPI Cards */}
-        <section className={`grid grid-cols-1 sm:grid-cols-2 ${hasForm2 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-4`}>
-          <div className="rounded-2xl border border-black/[0.06] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[#6E6E73]">
-                {hasForm2 ? 'Combined Submissions' : 'Total Submissions'}
-              </span>
-              <Layers className="h-4 w-4 text-[#0071E3]" />
-            </div>
-            <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-[#1D1D1F]">
-              {matrix.summary.grandTotal.toLocaleString()}
-            </p>
-            <p className="mt-1 text-xs text-[#86868B] tabular-nums">
-              Avg {matrix.summary.avgPerDay.toLocaleString()} / day across {matrix.summary.totalDays} days
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-black/[0.06] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#6E6E73] truncate" title={activeProject.form1.name}>
-                {activeProject.form1.name || 'Form 1'}
-              </span>
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-blue-500" />
-            </div>
-            <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-blue-700">
-              {matrix.summary.totalForm1.toLocaleString()}
-            </p>
-            <p className="mt-1 flex items-center gap-1 text-xs text-[#86868B]">
-              {activeCache.form1Status?.ok && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />}
-              <span>
-                {matrix.summary.grandTotal > 0
-                  ? `${Math.round((matrix.summary.totalForm1 / matrix.summary.grandTotal) * 100)}% of total`
-                  : '0% of total'}
-              </span>
-            </p>
-          </div>
-
-          {hasForm2 && (
-            <div className="rounded-2xl border border-black/[0.06] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#6E6E73] truncate" title={activeProject.form2.name}>
-                  {activeProject.form2.name || 'Form 2'}
-                </span>
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" />
-              </div>
-              <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-emerald-700">
-                {matrix.summary.totalForm2.toLocaleString()}
-              </p>
-              <p className="mt-1 flex items-center gap-1 text-xs text-[#86868B]">
-                {activeCache.form2Status?.ok && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />}
-                <span>
-                  {matrix.summary.grandTotal > 0
-                    ? `${Math.round((matrix.summary.totalForm2 / matrix.summary.grandTotal) * 100)}% of total`
-                    : '0% of total'}
-                </span>
-              </p>
-            </div>
-          )}
-
-          <div className="rounded-2xl border border-black/[0.06] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[#6E6E73]">Active Surveyors</span>
-              <Users className="h-4 w-4 text-[#6E6E73]" />
-            </div>
-            <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-[#1D1D1F]">
-              {matrix.summary.activeSurveyors.toLocaleString()}
-            </p>
-            <p className="mt-1 text-xs text-[#86868B]">
-              {activeCache.lastSyncedAt
-                ? `Synced ${new Date(activeCache.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                : 'Syncing...'}
-            </p>
-          </div>
-        </section>
-
-        {/* Controls Bar */}
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-          {/* Segmented View Switcher (shown when 2 forms are connected) */}
-          {hasForm2 ? (
-            <div className="inline-flex rounded-xl bg-[#F5F5F7] p-1">
-              {[
-                { id: 'split', label: 'Split (F1 / F2)' },
-                { id: 'combined', label: 'Combined' },
-                { id: 'form1', label: activeProject.form1.name.split(' - ').pop() || 'Form 1' },
-                { id: 'form2', label: activeProject.form2.name.split(' - ').pop() || 'Form 2' },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setViewMode(tab.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                    viewMode === tab.id
-                      ? 'bg-white text-[#1D1D1F] shadow-sm'
-                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="inline-flex items-center gap-2 text-xs font-medium text-[#1D1D1F]">
-              <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
-              <span>{activeProject.form1.name}</span>
-            </div>
-          )}
-
-          {/* State, District, Search & Date Filters */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative flex items-center">
-              <MapPin className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#86868B]" />
-              <select
-                value={selectedState}
-                onChange={(e) => handleStateChange(e.target.value)}
-                aria-label="Filter by State"
-                className="rounded-xl border border-black/10 bg-[#FAFAFC] pl-8 pr-7 py-1.5 text-xs font-medium text-[#1D1D1F] focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              >
-                <option value="">All States</option>
-                {locationOptions.states.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="relative flex items-center">
-              <MapPin className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#86868B]" />
-              <select
-                value={selectedDistrict}
-                onChange={(e) => setSelectedDistrict(e.target.value)}
-                aria-label="Filter by District"
-                className="rounded-xl border border-black/10 bg-[#FAFAFC] pl-8 pr-7 py-1.5 text-xs font-medium text-[#1D1D1F] focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              >
-                <option value="">All Districts</option>
-                {locationOptions.districts.map((dist) => (
-                  <option key={dist} value={dist}>
-                    {dist}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86868B]" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter surveyor..."
-                className="w-40 rounded-xl border border-black/10 bg-[#FAFAFC] pl-8 pr-7 py-1.5 text-xs text-[#1D1D1F] focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#86868B] hover:text-[#1D1D1F]"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 rounded-xl border border-black/10 bg-[#FAFAFC] px-2.5 py-1">
-              <Calendar className="h-3.5 w-3.5 text-[#86868B]" />
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                aria-label="Start date"
-                className="bg-transparent text-xs text-[#1D1D1F] focus:outline-none"
-              />
-              <span className="text-xs text-[#AEAEB2]">→</span>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                aria-label="End date"
-                className="bg-transparent text-xs text-[#1D1D1F] focus:outline-none"
-              />
-            </div>
-
-            <div className="hidden xl:flex items-center gap-1">
-              {[
-                { label: 'All', days: null },
-                { label: '7d', days: 7 },
-                { label: '14d', days: 14 },
-                { label: '30d', days: 30 },
-              ].map((q) => (
-                <button
-                  key={q.label}
-                  type="button"
-                  onClick={() => applyQuickRange(q.days)}
-                  className="rounded-lg border border-black/[0.08] bg-white px-2 py-1 text-[11px] font-medium text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F] transition"
-                >
-                  {q.label}
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setDateOrder((o) => (o === 'desc' ? 'asc' : 'desc'))}
-              title="Toggle date column order"
-              className="inline-flex items-center gap-1 rounded-xl border border-black/10 bg-white px-2.5 py-1.5 text-xs font-medium text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F] transition"
-            >
-              <ArrowLeftRight className="h-3.5 w-3.5" />
-              {dateOrder === 'desc' ? 'Newest first' : 'Oldest first'}
-            </button>
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={clearAllFilters}
-                className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 transition"
-              >
-                <X className="h-3.5 w-3.5" />
-                Clear
-              </button>
-            )}
-          </div>
-        </section>
-
-        {/* Legend + Case-Insensitive Toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#6E6E73]">
-          <div className="flex flex-wrap items-center gap-4">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
-              <strong className="font-medium text-[#1D1D1F]">Form 1:</strong> {activeProject.form1.name}
-            </span>
-            {hasForm2 && (
-              <>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                  <strong className="font-medium text-[#1D1D1F]">Form 2:</strong> {activeProject.form2.name}
-                </span>
-                {viewMode === 'split' && (
-                  <span className="text-[#86868B]">
-                    Cell format: <strong className="text-[#1D1D1F]">Total</strong> (
-                    <span className="text-blue-600">F1</span> / <span className="text-emerald-600">F2</span>)
+        {/* TAB 1: SURVEYOR DAILY SUBMISSIONS */}
+        {activeTab === 'surveyor' && (
+          <>
+            {/* KPI Cards */}
+            <section className={`grid grid-cols-1 sm:grid-cols-2 ${hasForm2 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-4`}>
+              <div className="rounded-2xl border border-black/[0.06] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-[#6E6E73]">
+                    {hasForm2 ? 'Combined Submissions' : 'Total Submissions'}
                   </span>
+                  <Layers className="h-4 w-4 text-[#0071E3]" />
+                </div>
+                <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-[#1D1D1F]">
+                  {matrix.summary.grandTotal.toLocaleString()}
+                </p>
+                <p className="mt-1 text-xs text-[#86868B] tabular-nums">
+                  Avg {matrix.summary.avgPerDay.toLocaleString()} / day across {matrix.summary.totalDays} days
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-black/[0.06] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#6E6E73] truncate" title={activeProject.form1.name}>
+                    {activeProject.form1.name || 'Form 1'}
+                  </span>
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-blue-500" />
+                </div>
+                <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-blue-700">
+                  {matrix.summary.totalForm1.toLocaleString()}
+                </p>
+                <p className="mt-1 flex items-center gap-1 text-xs text-[#86868B]">
+                  {activeCache.form1Status?.ok && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />}
+                  <span>
+                    {matrix.summary.grandTotal > 0
+                      ? `${Math.round((matrix.summary.totalForm1 / matrix.summary.grandTotal) * 100)}% of total`
+                      : '0% of total'}
+                  </span>
+                </p>
+              </div>
+
+              {hasForm2 && (
+                <div className="rounded-2xl border border-black/[0.06] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[#6E6E73] truncate" title={activeProject.form2.name}>
+                      {activeProject.form2.name || 'Form 2'}
+                    </span>
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" />
+                  </div>
+                  <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-emerald-700">
+                    {matrix.summary.totalForm2.toLocaleString()}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-[#86868B]">
+                    {activeCache.form2Status?.ok && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />}
+                    <span>
+                      {matrix.summary.grandTotal > 0
+                        ? `${Math.round((matrix.summary.totalForm2 / matrix.summary.grandTotal) * 100)}% of total`
+                        : '0% of total'}
+                    </span>
+                  </p>
+                </div>
+              )}
+
+              <div className="rounded-2xl border border-black/[0.06] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-[#6E6E73]">Active Surveyors</span>
+                  <Users className="h-4 w-4 text-[#6E6E73]" />
+                </div>
+                <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-[#1D1D1F]">
+                  {matrix.summary.activeSurveyors.toLocaleString()}
+                </p>
+                <p className="mt-1 text-xs text-[#86868B]">
+                  {activeCache.lastSyncedAt
+                    ? `Synced ${new Date(activeCache.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                    : 'Syncing...'}
+                </p>
+              </div>
+            </section>
+
+            {/* Controls Bar */}
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+              {hasForm2 ? (
+                <div className="inline-flex rounded-xl bg-[#F5F5F7] p-1">
+                  {[
+                    { id: 'split', label: 'Split (F1 / F2)' },
+                    { id: 'combined', label: 'Combined' },
+                    { id: 'form1', label: activeProject.form1.name.split(' - ').pop() || 'Form 1' },
+                    { id: 'form2', label: activeProject.form2.name.split(' - ').pop() || 'Form 2' },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setViewMode(tab.id)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                        viewMode === tab.id
+                          ? 'bg-white text-[#1D1D1F] shadow-sm'
+                          : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="inline-flex items-center gap-2 text-xs font-medium text-[#1D1D1F]">
+                  <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
+                  <span>{activeProject.form1.name}</span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86868B]" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Filter surveyor..."
+                    className="w-44 rounded-xl border border-black/10 bg-[#FAFAFC] pl-8 pr-7 py-1.5 text-xs text-[#1D1D1F] focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#86868B] hover:text-[#1D1D1F]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 rounded-xl border border-black/10 bg-[#FAFAFC] px-2.5 py-1">
+                  <Calendar className="h-3.5 w-3.5 text-[#86868B]" />
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    aria-label="Start date"
+                    className="bg-transparent text-xs text-[#1D1D1F] focus:outline-none"
+                  />
+                  <span className="text-xs text-[#AEAEB2]">→</span>
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    aria-label="End date"
+                    className="bg-transparent text-xs text-[#1D1D1F] focus:outline-none"
+                  />
+                </div>
+
+                <div className="hidden xl:flex items-center gap-1">
+                  {[
+                    { label: 'All', days: null },
+                    { label: '7d', days: 7 },
+                    { label: '14d', days: 14 },
+                    { label: '30d', days: 30 },
+                  ].map((q) => (
+                    <button
+                      key={q.label}
+                      type="button"
+                      onClick={() => applyQuickRange(q.days)}
+                      className="rounded-lg border border-black/[0.08] bg-white px-2 py-1 text-[11px] font-medium text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F] transition"
+                    >
+                      {q.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setDateOrder((o) => (o === 'desc' ? 'asc' : 'desc'))}
+                  title="Toggle date column order"
+                  className="inline-flex items-center gap-1 rounded-xl border border-black/10 bg-white px-2.5 py-1.5 text-xs font-medium text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F] transition"
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5" />
+                  {dateOrder === 'desc' ? 'Newest first' : 'Oldest first'}
+                </button>
+              </div>
+            </section>
+
+            {/* Legend */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#6E6E73]">
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
+                  <strong className="font-medium text-[#1D1D1F]">Form 1:</strong> {activeProject.form1.name}
+                </span>
+                {hasForm2 && (
+                  <>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                      <strong className="font-medium text-[#1D1D1F]">Form 2:</strong> {activeProject.form2.name}
+                    </span>
+                    {viewMode === 'split' && (
+                      <span className="text-[#86868B]">
+                        Cell format: <strong className="text-[#1D1D1F]">Total</strong> (
+                        <span className="text-blue-600">F1</span> / <span className="text-emerald-600">F2</span>)
+                      </span>
+                    )}
+                  </>
                 )}
-              </>
-            )}
-          </div>
+              </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-1.5 select-none">
-            <input
-              type="checkbox"
-              checked={caseInsensitiveMerge}
-              onChange={(e) => setCaseInsensitiveMerge(e.target.checked)}
-              className="rounded border-black/20 text-[#0071E3] focus:ring-[#0071E3]"
+              <label className="inline-flex cursor-pointer items-center gap-1.5 select-none">
+                <input
+                  type="checkbox"
+                  checked={caseInsensitiveMerge}
+                  onChange={(e) => setCaseInsensitiveMerge(e.target.checked)}
+                  className="rounded border-black/20 text-[#0071E3] focus:ring-[#0071E3]"
+                />
+                <span>Merge surveyor names ignoring capitalization</span>
+              </label>
+            </div>
+
+            {/* Main Surveyor x Date Matrix */}
+            <MatrixTable
+              matrix={matrix}
+              viewMode={viewMode}
+              form1Name={activeProject.form1.name || 'Form 1'}
+              form2Name={activeProject.form2.name || 'Form 2'}
+              hasForm2={hasForm2}
+              sortBy={sortBy}
+              sortDir={sortDir}
+              onSort={handleSort}
             />
-            <span>Merge surveyor names ignoring capitalization</span>
-          </label>
-        </div>
+          </>
+        )}
 
-        {/* Main Surveyor x Date Matrix */}
-        <MatrixTable
-          matrix={matrix}
-          viewMode={viewMode}
-          form1Name={activeProject.form1.name || 'Form 1'}
-          form2Name={activeProject.form2.name || 'Form 2'}
-          hasForm2={hasForm2}
-          sortBy={sortBy}
-          sortDir={sortDir}
-          onSort={handleSort}
-        />
+        {/* TAB 2: VILLAGES VS SAMPLE TARGETS */}
+        {activeTab === 'villages' && (
+          <VillageTracker
+            comparison={villageComparison}
+            hasForm2={hasForm2}
+            form1Name={activeProject.form1.name || 'Form 1'}
+            form2Name={activeProject.form2.name || 'Form 2'}
+            groupFilter={villageGroupFilter}
+            onGroupFilterChange={setVillageGroupFilter}
+            districtFilter={villageDistrictFilter}
+            onDistrictFilterChange={setVillageDistrictFilter}
+            statusFilter={villageStatusFilter}
+            onStatusFilterChange={setVillageStatusFilter}
+            searchQuery={villageSearchQuery}
+            onSearchQueryChange={setVillageSearchQuery}
+            sortBy={villageSortBy}
+            sortDir={villageSortDir}
+            onSort={handleVillageSort}
+          />
+        )}
       </main>
 
       {/* API Connection Modal */}
