@@ -7,7 +7,7 @@ import {
   Plug,
   Eye,
   EyeOff,
-  Sparkles,
+  Check,
   HelpCircle,
 } from 'lucide-react';
 
@@ -258,14 +258,14 @@ function FormConnectionCard({ formKey, title, badgeColor, config, onChange }) {
           type="button"
           onClick={handleTest}
           disabled={testing}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-black/10 px-3.5 py-1.5 text-xs font-medium text-[#1D1D1F] shadow-sm hover:bg-[#F5F5F7] disabled:opacity-50 transition"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-white border border-black/10 px-3.5 py-1.5 text-xs font-medium text-[#14181F] hover:bg-[#F1F3F5] disabled:opacity-50 transition-colors"
         >
           {testing ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0A5B8D]" strokeWidth={1.5} />
           ) : (
-            <Sparkles className="h-3.5 w-3.5 text-blue-600" />
+            <Check className="h-3.5 w-3.5 text-[#0A5B8D]" strokeWidth={1.75} />
           )}
-          {testing ? 'Testing & Detecting Fields...' : 'Test Connection & Auto-Detect Fields'}
+          {testing ? 'Testing & detecting fields' : 'Test connection & auto-detect fields'}
         </button>
 
         {testResult && (
@@ -389,20 +389,20 @@ export default function ApiConfigModal({ isOpen, onClose, projectLabel, initialC
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="w-full max-w-4xl rounded-3xl bg-white shadow-2xl border border-black/[0.08] overflow-hidden my-auto max-h-[92vh] flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 overflow-y-auto">
+      <div className="w-full max-w-4xl rounded-2xl bg-white shadow-xl border border-black/[0.08] overflow-hidden my-auto max-h-[92vh] flex flex-col">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-black/[0.06]">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <Plug className="h-4.5 w-4.5" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0A5B8D]/10 text-[#0A5B8D]">
+              <Plug className="h-4 w-4" strokeWidth={1.5} />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-[#1D1D1F]">
+              <h2 className="text-base font-semibold text-[#14181F]">
                 Connect Form APIs{projectLabel ? ` — ${projectLabel}` : ''}
               </h2>
-              <p className="text-xs text-[#6E6E73]">
-                Requests route through the local Node proxy — paste any Kobo v2 API or Kobo table URL with zero CORS issues.
+              <p className="text-xs text-[#525866]">
+                Requests route through the local Node/Edge proxy — paste any Kobo v2 API or Kobo table URL.
               </p>
             </div>
           </div>
@@ -447,9 +447,9 @@ export default function ApiConfigModal({ isOpen, onClose, projectLabel, initialC
               </button>
               <button
                 type="submit"
-                className="rounded-xl bg-[#0071E3] px-5 py-2 text-sm font-medium text-white shadow-sm hover:bg-[#0077ED] active:scale-[0.99] transition"
+                className="rounded-lg bg-[#0A5B8D] px-5 py-2 text-sm font-medium text-white hover:bg-[#084A73] active:scale-[0.99] transition-colors"
               >
-                Save &amp; Sync Both APIs
+                Save &amp; sync APIs
               </button>
             </div>
           </div>

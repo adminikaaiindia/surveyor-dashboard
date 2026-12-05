@@ -16,50 +16,50 @@ import {
 } from 'lucide-react';
 
 function SortIcon({ active, dir }) {
-  if (!active) return <ArrowUpDown className="h-3 w-3 opacity-35" />;
+  if (!active) return <ArrowUpDown className="h-3.5 w-3.5 opacity-35" strokeWidth={1.5} />;
   return dir === 'asc' ? (
-    <ArrowUp className="h-3 w-3 text-[#0071E3]" />
+    <ArrowUp className="h-3.5 w-3.5 text-[#0A5B8D]" strokeWidth={1.75} />
   ) : (
-    <ArrowDown className="h-3 w-3 text-[#0071E3]" />
+    <ArrowDown className="h-3.5 w-3.5 text-[#0A5B8D]" strokeWidth={1.75} />
   );
 }
 
 function StatusBadge({ status }) {
   if (status === 'completed') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-        <CheckCircle2 className="h-3 w-3" />
+      <span className="inline-flex items-center gap-1 rounded-md bg-[#0B6B2E]/10 px-2 py-0.5 text-[11px] font-medium text-[#0B6B2E]">
+        <CheckCircle2 className="h-3 w-3" strokeWidth={1.75} />
         Completed
       </span>
     );
   }
   if (status === 'over_target') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
-        <CheckCircle2 className="h-3 w-3" />
-        Over Target
+      <span className="inline-flex items-center gap-1 rounded-md bg-[#0A5B8D]/10 px-2 py-0.5 text-[11px] font-medium text-[#0A5B8D]">
+        <CheckCircle2 className="h-3 w-3" strokeWidth={1.75} />
+        Over target
       </span>
     );
   }
   if (status === 'in_progress') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-        <Clock className="h-3 w-3" />
-        In Progress
+      <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+        <Clock className="h-3 w-3" strokeWidth={1.75} />
+        In progress
       </span>
     );
   }
   if (status === 'extra') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-purple-800">
-        Extra Village
+      <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+        Extra village
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[#F5F5F7] px-2.5 py-0.5 text-[11px] font-medium text-[#6E6E73]">
-      <CircleDashed className="h-3 w-3" />
-      Not Started
+    <span className="inline-flex items-center gap-1 rounded-md bg-[#F1F3F5] px-2 py-0.5 text-[11px] font-medium text-[#68707D]">
+      <CircleDashed className="h-3 w-3" strokeWidth={1.5} />
+      Not started
     </span>
   );
 }
@@ -93,99 +93,88 @@ export default function VillageTracker({
 
   return (
     <div className="space-y-5">
-      {/* Village KPI Strip */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-black/[0.06] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+      {/* Village KPI Strip — primary progress card + 3 quiet stat cells */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="sm:col-span-2 rounded-xl border border-black/[0.08] bg-white p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#6E6E73]">Collected vs Sample Target</span>
-            <Target className="h-4 w-4 text-[#0071E3]" />
+            <span className="text-xs font-medium text-[#525866]">Collected vs sample target</span>
+            <span className="text-xs font-semibold text-[#0A5B8D] tabular-nums">
+              {summary.overallPct}% complete
+            </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold tracking-tight tabular-nums text-[#1D1D1F]">
+            <span className="text-2xl font-semibold tracking-tight tabular-nums text-[#14181F]">
               {summary.matchedCollected.toLocaleString()}
             </span>
-            <span className="text-sm font-medium text-[#86868B] tabular-nums">
-              / {summary.totalTarget.toLocaleString()}
-            </span>
-            <span className="ml-auto text-xs font-semibold text-[#0071E3] tabular-nums">
-              {summary.overallPct}%
+            <span className="text-sm font-normal text-[#68707D] tabular-nums">
+              of {summary.totalTarget.toLocaleString()} target households
             </span>
           </div>
-          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#F5F5F7]">
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#F1F3F5]">
             <div
-              className="h-full rounded-full bg-[#0071E3] transition-all duration-300"
+              className="h-full rounded-full bg-[#0A5B8D] transition-[width] duration-200 ease-out"
               style={{ width: `${Math.min(100, summary.overallPct)}%` }}
             />
           </div>
         </div>
 
-        <div className="rounded-2xl border border-black/[0.06] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#6E6E73]">Target Reached</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-emerald-700">
+        <div className="rounded-xl border border-black/[0.08] bg-white p-5">
+          <span className="text-xs font-medium text-[#525866]">Target reached</span>
+          <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-[#0B6B2E]">
             {summary.completedCount}{' '}
-            <span className="text-sm font-medium text-[#86868B]">/ {summary.totalSampleVillages}</span>
+            <span className="text-sm font-normal text-[#68707D]">/ {summary.totalSampleVillages}</span>
           </p>
-          <p className="mt-1 text-xs text-[#86868B]">
+          <p className="mt-1 text-xs text-[#68707D]">
             {summary.overTargetCount > 0
-              ? `Includes ${summary.overTargetCount} over target`
-              : 'Villages at or above sample target'}
+              ? `${summary.overTargetCount} above target`
+              : 'At or above sample'}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-black/[0.06] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#6E6E73]">In Progress</span>
-            <Clock className="h-4 w-4 text-amber-500" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-amber-600">
+        <div className="rounded-xl border border-black/[0.08] bg-white p-5">
+          <span className="text-xs font-medium text-[#525866]">In progress</span>
+          <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-amber-700">
             {summary.inProgressCount}
           </p>
-          <p className="mt-1 text-xs text-[#86868B]">Started, below target sample</p>
+          <p className="mt-1 text-xs text-[#68707D]">Below target sample</p>
         </div>
 
-        <div className="rounded-2xl border border-black/[0.06] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#6E6E73]">Not Started</span>
-            <CircleDashed className="h-4 w-4 text-[#86868B]" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-[#1D1D1F]">
+        <div className="rounded-xl border border-black/[0.08] bg-white p-5">
+          <span className="text-xs font-medium text-[#525866]">Not started</span>
+          <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-[#14181F]">
             {summary.notStartedCount}
           </p>
-          <p className="mt-1 text-xs text-[#86868B]">
+          <p className="mt-1 text-xs text-[#68707D]">
             {summary.unmatchedCollected > 0
-              ? `${summary.unmatchedCollected} unmatched/blank records below`
-              : '0 submissions collected yet'}
+              ? `${summary.unmatchedCollected} unmatched below`
+              : '0 submissions yet'}
           </p>
         </div>
       </section>
 
       {/* Filter Bar */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-        {/* Group Filter Pills (Sample / Control / Extra OR State) */}
-        <div className="inline-flex flex-wrap rounded-xl bg-[#F5F5F7] p-1">
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.08] bg-white p-3">
+        <div className="inline-flex flex-wrap rounded-lg bg-[#F1F3F5] p-1">
           <button
             type="button"
             onClick={() => onGroupFilterChange('all')}
-            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
               groupFilter === 'all'
-                ? 'bg-white text-[#1D1D1F] shadow-sm'
-                : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                ? 'bg-white text-[#14181F] border border-black/[0.06]'
+                : 'text-[#525866] hover:text-[#14181F]'
             }`}
           >
-            All {groupByField === 'state' ? 'States' : 'Villages'}
+            All {groupByField === 'state' ? 'states' : 'villages'}
           </button>
           {groups.map((g) => (
             <button
               key={g}
               type="button"
               onClick={() => onGroupFilterChange(g)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 groupFilter === g
-                  ? 'bg-white text-[#1D1D1F] shadow-sm'
-                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                  ? 'bg-white text-[#14181F] border border-black/[0.06]'
+                  : 'text-[#525866] hover:text-[#14181F]'
               }`}
             >
               {g}
@@ -193,24 +182,23 @@ export default function VillageTracker({
           ))}
         </div>
 
-        {/* Search + District + Status Filters */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86868B]" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#68707D]" strokeWidth={1.5} />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchQueryChange(e.target.value)}
-              placeholder="Search village, block, Pashu Sakhi, CRP..."
-              className="w-48 rounded-xl border border-black/10 bg-[#FAFAFC] pl-8 pr-7 py-1.5 text-xs text-[#1D1D1F] focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              placeholder="Search village, block, or contact"
+              className="w-52 rounded-lg border border-black/10 bg-[#F8F9FA] pl-8 pr-7 py-1.5 text-xs text-[#14181F] placeholder:text-[#68707D] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchQueryChange('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#86868B] hover:text-[#1D1D1F]"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#68707D] hover:text-[#14181F]"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" strokeWidth={1.5} />
               </button>
             )}
           </div>
@@ -218,9 +206,9 @@ export default function VillageTracker({
           <select
             value={districtFilter}
             onChange={(e) => onDistrictFilterChange(e.target.value)}
-            className="rounded-xl border border-black/10 bg-[#FAFAFC] px-3 py-1.5 text-xs font-medium text-[#1D1D1F] focus:border-blue-500 focus:bg-white focus:outline-none"
+            className="rounded-lg border border-black/10 bg-[#F8F9FA] px-3 py-1.5 text-xs font-medium text-[#14181F] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
           >
-            <option value="all">All Districts</option>
+            <option value="all">All districts</option>
             {districts.map((d) => (
               <option key={d} value={d}>
                 {d}
@@ -231,26 +219,26 @@ export default function VillageTracker({
           <select
             value={statusFilter}
             onChange={(e) => onStatusFilterChange(e.target.value)}
-            className="rounded-xl border border-black/10 bg-[#FAFAFC] px-3 py-1.5 text-xs font-medium text-[#1D1D1F] focus:border-blue-500 focus:bg-white focus:outline-none"
+            className="rounded-lg border border-black/10 bg-[#F8F9FA] px-3 py-1.5 text-xs font-medium text-[#14181F] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
           >
-            <option value="all">All Statuses</option>
-            <option value="done">Target Reached (Done + Over)</option>
-            <option value="in_progress">In Progress</option>
-            <option value="not_started">Not Started</option>
-            <option value="over_target">Over Target Only</option>
+            <option value="all">All statuses</option>
+            <option value="done">Target reached</option>
+            <option value="in_progress">In progress</option>
+            <option value="not_started">Not started</option>
+            <option value="over_target">Over target only</option>
           </select>
         </div>
       </section>
 
       {/* Main Village Comparison Table */}
-      <div className="rounded-2xl border border-black/[0.07] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+      <div className="rounded-xl border border-black/[0.08] bg-white overflow-hidden">
         <div className="matrix-scroll overflow-x-auto max-h-[68vh]">
           <table className="w-full border-separate border-spacing-0 text-left text-sm">
-            <thead className="sticky top-0 z-20 bg-[#FAFAFC]">
+            <thead className="sticky top-0 z-20 bg-[#F8F9FA]">
               <tr>
                 <th
                   onClick={() => onSort('name')}
-                  className="cursor-pointer select-none border-b border-black/[0.07] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#6E6E73] hover:text-[#1D1D1F]"
+                  className="cursor-pointer select-none border-b border-black/[0.08] px-4 py-3 text-xs font-medium text-[#525866] hover:text-[#14181F] transition-colors"
                 >
                   <div className="flex items-center gap-1.5">
                     <span>Village ({rows.length})</span>
@@ -260,7 +248,7 @@ export default function VillageTracker({
 
                 <th
                   onClick={() => onSort('district')}
-                  className="cursor-pointer select-none border-b border-black/[0.07] px-3 py-3 text-xs font-semibold uppercase tracking-wider text-[#6E6E73] hover:text-[#1D1D1F]"
+                  className="cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-xs font-medium text-[#525866] hover:text-[#14181F] transition-colors"
                 >
                   <div className="flex items-center gap-1.5">
                     <span>District / Block</span>
@@ -270,7 +258,7 @@ export default function VillageTracker({
 
                 <th
                   onClick={() => onSort('pashuSakhi')}
-                  className="min-w-[140px] cursor-pointer select-none border-b border-black/[0.07] px-3 py-3 text-xs font-semibold uppercase tracking-wider text-[#6E6E73] hover:text-[#1D1D1F]"
+                  className="min-w-[140px] cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-xs font-medium text-[#525866] hover:text-[#14181F] transition-colors"
                 >
                   <div className="flex items-center gap-1.5">
                     <span>Pashu Sakhi</span>
@@ -280,7 +268,7 @@ export default function VillageTracker({
 
                 <th
                   onClick={() => onSort('crp')}
-                  className="min-w-[140px] cursor-pointer select-none border-b border-black/[0.07] px-3 py-3 text-xs font-semibold uppercase tracking-wider text-[#6E6E73] hover:text-[#1D1D1F]"
+                  className="min-w-[140px] cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-xs font-medium text-[#525866] hover:text-[#14181F] transition-colors"
                 >
                   <div className="flex items-center gap-1.5">
                     <span>CRP</span>
@@ -290,7 +278,7 @@ export default function VillageTracker({
 
                 <th
                   onClick={() => onSort('target')}
-                  className="cursor-pointer select-none border-b border-black/[0.07] px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#6E6E73] hover:text-[#1D1D1F]"
+                  className="cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-right text-xs font-medium text-[#525866] hover:text-[#14181F] transition-colors"
                 >
                   <div className="flex items-center justify-end gap-1">
                     <span>Target</span>
@@ -303,10 +291,10 @@ export default function VillageTracker({
                     <th
                       onClick={() => onSort('form1')}
                       title={form1Name}
-                      className="cursor-pointer select-none border-b border-black/[0.07] px-3 py-3 text-right text-xs font-semibold text-blue-700"
+                      className="cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-right text-xs font-medium text-[#0A5B8D]"
                     >
-                      <div className="flex items-center justify-end gap-1">
-                        <span className="h-2 w-2 rounded-full bg-blue-500" />
+                      <div className="flex items-center justify-end gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-[#0A5B8D]" />
                         <span>{f1Short}</span>
                         <SortIcon active={sortBy === 'form1'} dir={sortDir} />
                       </div>
@@ -314,10 +302,10 @@ export default function VillageTracker({
                     <th
                       onClick={() => onSort('form2')}
                       title={form2Name}
-                      className="cursor-pointer select-none border-b border-black/[0.07] px-3 py-3 text-right text-xs font-semibold text-emerald-700"
+                      className="cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-right text-xs font-medium text-[#0B6B2E]"
                     >
-                      <div className="flex items-center justify-end gap-1">
-                        <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                      <div className="flex items-center justify-end gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-[#0B6B2E]" />
                         <span>{f2Short}</span>
                         <SortIcon active={sortBy === 'form2'} dir={sortDir} />
                       </div>
@@ -327,7 +315,7 @@ export default function VillageTracker({
 
                 <th
                   onClick={() => onSort('collected')}
-                  className="cursor-pointer select-none border-b border-black/[0.07] px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#1D1D1F]"
+                  className="cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-right text-xs font-semibold text-[#14181F]"
                 >
                   <div className="flex items-center justify-end gap-1">
                     <span>Collected</span>
@@ -337,7 +325,7 @@ export default function VillageTracker({
 
                 <th
                   onClick={() => onSort('remaining')}
-                  className="cursor-pointer select-none border-b border-black/[0.07] px-3 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#6E6E73]"
+                  className="cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-right text-xs font-medium text-[#525866]"
                 >
                   <div className="flex items-center justify-end gap-1">
                     <span>Diff / Left</span>
@@ -347,7 +335,7 @@ export default function VillageTracker({
 
                 <th
                   onClick={() => onSort('pct')}
-                  className="min-w-[150px] cursor-pointer select-none border-b border-black/[0.07] px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[#6E6E73]"
+                  className="min-w-[150px] cursor-pointer select-none border-b border-black/[0.08] px-4 py-3 text-left text-xs font-medium text-[#525866]"
                 >
                   <div className="flex items-center gap-1">
                     <span>Progress</span>
@@ -355,7 +343,7 @@ export default function VillageTracker({
                   </div>
                 </th>
 
-                <th className="border-b border-black/[0.07] px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#6E6E73]">
+                <th className="border-b border-black/[0.08] px-4 py-3 text-right text-xs font-medium text-[#525866]">
                   Status
                 </th>
               </tr>
@@ -374,11 +362,11 @@ export default function VillageTracker({
                   const canExpand = row.surveyorList.length > 0;
                   const barColor =
                     row.status === 'over_target'
-                      ? 'bg-[#0071E3]'
+                      ? 'bg-[#0A5B8D]'
                       : row.status === 'completed'
-                        ? 'bg-emerald-500'
+                        ? 'bg-[#0B6B2E]'
                         : row.status === 'extra'
-                          ? 'bg-purple-500'
+                          ? 'bg-slate-500'
                           : 'bg-amber-500';
 
                   return (
@@ -442,7 +430,7 @@ export default function VillageTracker({
                                 <a
                                   href={`tel:${row.pashuSakhi.phone}`}
                                   onClick={(e) => e.stopPropagation()}
-                                  className="text-[11px] text-[#0071E3] hover:underline tabular-nums"
+                                  className="text-[11px] text-[#0A5B8D] hover:underline tabular-nums"
                                 >
                                   {row.pashuSakhi.phone}
                                 </a>
@@ -461,7 +449,7 @@ export default function VillageTracker({
                                 <a
                                   href={`tel:${row.crp.phone}`}
                                   onClick={(e) => e.stopPropagation()}
-                                  className="text-[11px] text-[#0071E3] hover:underline tabular-nums"
+                                  className="text-[11px] text-[#0A5B8D] hover:underline tabular-nums"
                                 >
                                   {row.crp.phone}
                                 </a>
@@ -556,39 +544,39 @@ export default function VillageTracker({
             </tbody>
 
             {/* Sticky Totals Footer */}
-            <tfoot className="sticky bottom-0 z-20 bg-[#F5F5F7]">
+            <tfoot className="sticky bottom-0 z-20 bg-[#F1F3F5]">
               <tr>
-                <td className="border-t border-black/[0.08] px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#1D1D1F]">
+                <td className="border-t border-black/[0.08] px-4 py-3 text-xs font-semibold text-[#14181F]">
                   Totals ({rows.length} villages)
                 </td>
-                <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#6E6E73]" />
-                <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#6E6E73]" />
-                <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#6E6E73]" />
-                <td className="border-t border-black/[0.08] px-3 py-3 text-right tabular-nums text-xs font-bold text-[#1D1D1F]">
+                <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />
+                <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />
+                <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />
+                <td className="border-t border-black/[0.08] px-3 py-3 text-right tabular-nums text-xs font-semibold text-[#14181F]">
                   {summary.totalTarget.toLocaleString()}
                 </td>
                 {hasForm2 && (
                   <>
-                    <td className="border-t border-black/[0.08] px-3 py-3 text-right tabular-nums text-xs font-bold text-blue-700">
+                    <td className="border-t border-black/[0.08] px-3 py-3 text-right tabular-nums text-xs font-semibold text-[#0A5B8D]">
                       {summary.totalForm1.toLocaleString()}
                     </td>
-                    <td className="border-t border-black/[0.08] px-3 py-3 text-right tabular-nums text-xs font-bold text-emerald-700">
+                    <td className="border-t border-black/[0.08] px-3 py-3 text-right tabular-nums text-xs font-semibold text-[#0B6B2E]">
                       {summary.totalForm2.toLocaleString()}
                     </td>
                   </>
                 )}
-                <td className="border-t border-black/[0.08] px-3 py-3 text-right tabular-nums text-sm font-bold text-[#1D1D1F]">
+                <td className="border-t border-black/[0.08] px-3 py-3 text-right tabular-nums text-sm font-semibold text-[#14181F]">
                   {summary.matchedCollected.toLocaleString()}
                 </td>
-                <td className="border-t border-black/[0.08] px-3 py-3 text-right tabular-nums text-xs font-bold text-[#6E6E73]">
+                <td className="border-t border-black/[0.08] px-3 py-3 text-right tabular-nums text-xs font-semibold text-[#525866]">
                   {summary.totalTarget > summary.matchedCollected
                     ? `${(summary.totalTarget - summary.matchedCollected).toLocaleString()} left`
                     : `+${(summary.matchedCollected - summary.totalTarget).toLocaleString()} over`}
                 </td>
                 <td className="border-t border-black/[0.08] px-4 py-3">
-                  <span className="text-xs font-bold tabular-nums text-[#0071E3]">{summary.overallPct}%</span>
+                  <span className="text-xs font-semibold tabular-nums text-[#0A5B8D]">{summary.overallPct}%</span>
                 </td>
-                <td className="border-t border-black/[0.08] px-4 py-3 text-right text-xs font-semibold text-[#6E6E73]">
+                <td className="border-t border-black/[0.08] px-4 py-3 text-right text-xs font-medium text-[#525866]">
                   {summary.completedCount}/{summary.totalSampleVillages} done
                 </td>
               </tr>
