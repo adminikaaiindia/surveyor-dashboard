@@ -73,7 +73,14 @@ function ContactCell({ value }) {
     <div className="flex flex-col gap-1.5">
       {list.map((c, idx) => (
         <div key={`${c.name}-${idx}`} className="flex flex-col leading-tight">
-          <span className="text-xs font-medium text-[#14181F]">{c.name}</span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-medium text-[#14181F]">{c.name}</span>
+            {c.note && (
+              <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-medium text-amber-800">
+                {c.note}
+              </span>
+            )}
+          </div>
           {c.phone && (
             <a
               href={`tel:${c.phone}`}
@@ -302,6 +309,16 @@ export default function VillageTracker({
                 </th>
 
                 <th
+                  onClick={() => onSort('pi')}
+                  className="min-w-[140px] cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-xs font-medium text-[#525866] hover:text-[#14181F] transition-colors"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span>PI</span>
+                    <SortIcon active={sortBy === 'pi'} dir={sortDir} />
+                  </div>
+                </th>
+
+                <th
                   onClick={() => onSort('target')}
                   className="cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-right text-xs font-medium text-[#525866] hover:text-[#14181F] transition-colors"
                 >
@@ -377,7 +394,7 @@ export default function VillageTracker({
             <tbody className="divide-y divide-black/[0.05]">
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={hasForm2 ? 11 : 9} className="py-16 text-center text-sm text-[#6E6E73]">
+                  <td colSpan={hasForm2 ? 12 : 10} className="py-16 text-center text-sm text-[#6E6E73]">
                     No villages match the current filters.
                   </td>
                 </tr>
@@ -455,6 +472,10 @@ export default function VillageTracker({
                           <ContactCell value={row.crp} />
                         </td>
 
+                        <td className="border-b border-black/[0.05] px-3 py-3">
+                          <ContactCell value={row.pi} />
+                        </td>
+
                         <td className="border-b border-black/[0.05] px-3 py-3 text-right tabular-nums text-xs font-semibold text-[#6E6E73]">
                           {row.target > 0 ? row.target.toLocaleString() : '—'}
                         </td>
@@ -508,7 +529,7 @@ export default function VillageTracker({
                       {/* Expanded Surveyor & PI Breakdown for this Village */}
                       {isExpanded && (
                         <tr className="bg-[#F8F9FA]">
-                          <td colSpan={hasForm2 ? 11 : 9} className="border-b border-black/[0.06] px-10 py-3">
+                          <td colSpan={hasForm2 ? 12 : 10} className="border-b border-black/[0.06] px-10 py-3">
                             <div className="flex flex-wrap items-center gap-2">
                               {row.pi?.name && (
                                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#0A5B8D]/20 bg-[#0A5B8D]/5 px-2.5 py-1 text-xs mr-2">
@@ -559,6 +580,7 @@ export default function VillageTracker({
                 <td className="border-t border-black/[0.08] px-4 py-3 text-xs font-semibold text-[#14181F]">
                   Totals ({rows.length} villages)
                 </td>
+                <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />
                 <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />
                 <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />
                 <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />

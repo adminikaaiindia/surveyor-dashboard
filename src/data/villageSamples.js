@@ -46,8 +46,11 @@ export const VILLAGE_SAMPLES = {
       { id: 'balwari', name: 'Balwari', district: 'Dhar', block: 'Dharampuri', cluster: 'Dharampuri', type: 'Control', target: 20, pashuSakhi: null, crp: null, codes: ['balwari'] },
       { id: 'mondla', name: 'Mondla', district: 'Dhar', block: 'Dharampuri', cluster: 'Dharampuri', type: 'Control', target: 20, pashuSakhi: null, crp: null, codes: ['mondla'] },
 
-      // Extra Village noted in Excel
+      // Extra Villages (from field & contact lists)
       { id: 'pipri', name: 'Pipri', district: 'Burhanpur', block: 'Khaknar-1', cluster: 'Dedtalai', type: 'Extra', target: 0, pashuSakhi: null, crp: null, codes: ['pipri', 'peepri'] },
+      { id: 'rajmali', name: 'Rajmali', district: 'Barwani', block: 'Niwali', cluster: 'Niwali', type: 'Extra', target: 0, pashuSakhi: { name: 'Priyanka Dilip', phone: '8109770413', note: 'Dropout' }, crp: { name: 'Ravindra', phone: '8889212975' }, codes: ['rajmali'] },
+      { id: 'raychuli', name: 'Raychuli', district: 'Barwani', block: 'Barwani', cluster: 'Palsud', type: 'Extra', target: 0, pashuSakhi: { name: 'Urmila Kamal', phone: '7987230540', note: 'Dropout' }, crp: { name: 'Sunil Kharte', phone: '9399944174' }, codes: ['raychuli'] },
+      { id: 'mehgaon', name: 'Mehgaon', district: 'Dhar', block: 'Dharampuri', cluster: 'Dharampuri', type: 'Extra', target: 0, pashuSakhi: { name: 'Sunita Santosh', phone: '9685558098', note: 'Dropout' }, crp: null, codes: ['mehgaon'] },
     ],
   },
 

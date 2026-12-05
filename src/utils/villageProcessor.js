@@ -229,6 +229,7 @@ export function buildVillageComparison({
       if (sortBy === 'district') return (a.district || '').localeCompare(b.district || '') * dir;
       if (sortBy === 'pashuSakhi') return contactPrimaryName(a.pashuSakhi).localeCompare(contactPrimaryName(b.pashuSakhi)) * dir;
       if (sortBy === 'crp') return contactPrimaryName(a.crp).localeCompare(contactPrimaryName(b.crp)) * dir;
+      if (sortBy === 'pi') return contactPrimaryName(a.pi).localeCompare(contactPrimaryName(b.pi)) * dir;
       if (sortBy === 'target') return (a.target - b.target) * dir;
       if (sortBy === 'form1') return (a.form1 - b.form1) * dir;
       if (sortBy === 'form2') return (a.form2 - b.form2) * dir;
