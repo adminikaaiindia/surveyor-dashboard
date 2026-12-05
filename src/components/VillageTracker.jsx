@@ -64,6 +64,31 @@ function StatusBadge({ status }) {
   );
 }
 
+function ContactCell({ value }) {
+  const list = Array.isArray(value) ? value : value ? [value] : [];
+  if (list.length === 0) {
+    return <span className="text-xs text-[#CBD2D9]">—</span>;
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      {list.map((c, idx) => (
+        <div key={`${c.name}-${idx}`} className="flex flex-col leading-tight">
+          <span className="text-xs font-medium text-[#14181F]">{c.name}</span>
+          {c.phone && (
+            <a
+              href={`tel:${c.phone}`}
+              onClick={(e) => e.stopPropagation()}
+              className="text-[11px] text-[#0A5B8D] hover:underline tabular-nums"
+            >
+              {c.phone}
+            </a>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function VillageTracker({
   comparison,
   hasForm2,
@@ -359,7 +384,7 @@ export default function VillageTracker({
               ) : (
                 rows.map((row) => {
                   const isExpanded = expandedId === row.id;
-                  const canExpand = row.surveyorList.length > 0;
+                  const canExpand = row.surveyorList.length > 0 || Boolean(row.pi?.name);
                   const barColor =
                     row.status === 'over_target'
                       ? 'bg-[#0A5B8D]'
@@ -423,41 +448,11 @@ export default function VillageTracker({
                         </td>
 
                         <td className="border-b border-black/[0.05] px-3 py-3">
-                          {row.pashuSakhi?.name ? (
-                            <div className="flex flex-col leading-tight">
-                              <span className="text-xs font-medium text-[#1D1D1F]">{row.pashuSakhi.name}</span>
-                              {row.pashuSakhi.phone && (
-                                <a
-                                  href={`tel:${row.pashuSakhi.phone}`}
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="text-[11px] text-[#0A5B8D] hover:underline tabular-nums"
-                                >
-                                  {row.pashuSakhi.phone}
-                                </a>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-xs text-[#C7C7CC]">—</span>
-                          )}
+                          <ContactCell value={row.pashuSakhi} />
                         </td>
 
                         <td className="border-b border-black/[0.05] px-3 py-3">
-                          {row.crp?.name ? (
-                            <div className="flex flex-col leading-tight">
-                              <span className="text-xs font-medium text-[#1D1D1F]">{row.crp.name}</span>
-                              {row.crp.phone && (
-                                <a
-                                  href={`tel:${row.crp.phone}`}
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="text-[11px] text-[#0A5B8D] hover:underline tabular-nums"
-                                >
-                                  {row.crp.phone}
-                                </a>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-xs text-[#C7C7CC]">—</span>
-                          )}
+                          <ContactCell value={row.crp} />
                         </td>
 
                         <td className="border-b border-black/[0.05] px-3 py-3 text-right tabular-nums text-xs font-semibold text-[#6E6E73]">
@@ -510,13 +505,28 @@ export default function VillageTracker({
                         </td>
                       </tr>
 
-                      {/* Expanded Surveyor Breakdown for this Village */}
+                      {/* Expanded Surveyor & PI Breakdown for this Village */}
                       {isExpanded && (
-                        <tr className="bg-[#FAFAFC]">
+                        <tr className="bg-[#F8F9FA]">
                           <td colSpan={hasForm2 ? 11 : 9} className="border-b border-black/[0.06] px-10 py-3">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-[#6E6E73] mr-1">
-                                <MapPin className="h-3 w-3" />
+                              {row.pi?.name && (
+                                <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#0A5B8D]/20 bg-[#0A5B8D]/5 px-2.5 py-1 text-xs mr-2">
+                                  <span className="font-medium text-[#0A5B8D]">PI:</span>
+                                  <span className="font-medium text-[#14181F]">{row.pi.name}</span>
+                                  {row.pi.phone && (
+                                    <a
+                                      href={`tel:${row.pi.phone}`}
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="text-[#0A5B8D] hover:underline tabular-nums"
+                                    >
+                                      {row.pi.phone}
+                                    </a>
+                                  )}
+                                </span>
+                              )}
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#525866] mr-1">
+                                <MapPin className="h-3 w-3" strokeWidth={1.5} />
                                 Surveyors in {row.name}:
                               </span>
                               {row.surveyorList.map((s) => (
