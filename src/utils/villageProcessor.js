@@ -10,6 +10,10 @@ function normalizeKey(raw) {
     .replace(/\s+/g, ' ');
 }
 
+function slugKey(raw) {
+  return normalizeKey(raw).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+}
+
 function normalizeContactList(val) {
   if (!val) return [];
   return Array.isArray(val) ? val : [val];
