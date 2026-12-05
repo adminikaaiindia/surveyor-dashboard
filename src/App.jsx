@@ -14,16 +14,21 @@ import {
   X,
   Building2,
   MapPin,
+  Radio,
+  ShieldCheck,
 } from 'lucide-react';
 import ApiConfigModal from './components/ApiConfigModal';
 import MatrixTable from './components/MatrixTable';
 import VillageTracker from './components/VillageTracker';
+import QualityDashboard from './components/QualityDashboard';
 import {
   buildSurveyorMatrix,
   extractLocationOptions,
   exportSubmissionsExcel,
+  getFieldValue,
 } from './utils/dataProcessor';
 import { buildVillageComparison, exportVillageCsv } from './utils/villageProcessor';
+import { VILLAGE_SAMPLES } from './data/villageSamples';
 
 const STORAGE_KEY = 'surveyor_dashboard_projects_v2';
 // Leave blank in client code: the backend proxy automatically uses KOBO_TOKEN from server env (.env locally / Cloudflare Pages Secret in production).
@@ -201,6 +206,7 @@ export default function App() {
   const [sortBy, setSortBy] = useState('grandTotal');
   const [sortDir, setSortDir] = useState('desc');
   const [caseInsensitiveMerge, setCaseInsensitiveMerge] = useState(true);
+  const [autoRefresh, setAutoRefresh] = useState(false);
 
   // Villages Tab Filter & Sort state
   const [villageGroupFilter, setVillageGroupFilter] = useState('all');
@@ -269,6 +275,17 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Optional Live Auto-Refresh every 60s during active field hours
+  useEffect(() => {
+    if (!autoRefresh) return undefined;
+    const id = setInterval(() => {
+      if (!document.hidden) {
+        syncProject(activeProjectId, activeProject);
+      }
+    }, 60000);
+    return () => clearInterval(id);
+  }, [autoRefresh, activeProjectId, activeProject, syncProject]);
+
   const handleSwitchProject = (nextId) => {
     setActiveProjectId(nextId);
     setSearchQuery('');
@@ -332,20 +349,53 @@ export default function App() {
     }
   };
 
-  const applyQuickRange = (daysBack) => {
-    if (daysBack === null) {
+  const fmtDate = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  const applyQuickPreset = (preset) => {
+    if (preset === 'all') {
       setStartDate('');
       setEndDate('');
       return;
     }
-    const end = new Date();
-    const start = new Date();
-    start.setDate(end.getDate() - (daysBack - 1));
-    const fmt = (d) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    setStartDate(fmt(start));
-    setEndDate(fmt(end));
+    const today = new Date();
+    if (preset === 'today') {
+      const s = fmtDate(today);
+      setStartDate(s);
+      setEndDate(s);
+      return;
+    }
+    if (preset === 'yesterday') {
+      const y = new Date(today);
+      y.setDate(today.getDate() - 1);
+      const s = fmtDate(y);
+      setStartDate(s);
+      setEndDate(s);
+      return;
+    }
+    if (preset === '7d') {
+      const start = new Date(today);
+      start.setDate(today.getDate() - 6);
+      setStartDate(fmtDate(start));
+      setEndDate(fmtDate(today));
+    }
   };
+
+  const activePreset = useMemo(() => {
+    if (!startDate && !endDate) return 'all';
+    const today = new Date();
+    const tStr = fmtDate(today);
+    const y = new Date(today);
+    y.setDate(today.getDate() - 1);
+    const yStr = fmtDate(y);
+    const s7 = new Date(today);
+    s7.setDate(today.getDate() - 6);
+    const s7Str = fmtDate(s7);
+    if (startDate === tStr && endDate === tStr) return 'today';
+    if (startDate === yStr && endDate === yStr) return 'yesterday';
+    if (startDate === s7Str && endDate === tStr) return '7d';
+    return 'custom';
+  }, [startDate, endDate]);
 
   const locationOptions = useMemo(
     () =>
@@ -429,6 +479,45 @@ export default function App() {
     ]
   );
 
+  const districtProgress = useMemo(() => {
+    const sample = VILLAGE_SAMPLES[activeProjectId];
+    const map = new Map();
+    if (sample?.villages) {
+      for (const v of sample.villages) {
+        if (!v.district) continue;
+        if (!map.has(v.district)) {
+          map.set(v.district, { district: v.district, target: 0, collected: 0 });
+        }
+        map.get(v.district).target += v.target || 0;
+      }
+    }
+
+    const countForm = (records, cfg) => {
+      if (!records?.length || !cfg) return;
+      for (const rec of records) {
+        const raw = getFieldValue(rec, cfg.districtField);
+        if (raw === undefined || raw === null || raw === '') continue;
+        const key = String(raw).trim();
+        const label =
+          cfg.districtLabels?.[key] ||
+          cfg.districtLabels?.[key.toLowerCase()] ||
+          key;
+        if (!map.has(label)) {
+          map.set(label, { district: label, target: 0, collected: 0 });
+        }
+        map.get(label).collected += 1;
+      }
+    };
+
+    countForm(activeCache.form1Records, activeProject.form1);
+    countForm(activeCache.form2Records, activeProject.form2);
+
+    return Array.from(map.values()).map((d) => ({
+      ...d,
+      pct: d.target > 0 ? Math.min(100, Math.round((d.collected / d.target) * 100)) : 0,
+    }));
+  }, [activeProjectId, activeCache.form1Records, activeCache.form2Records, activeProject.form1, activeProject.form2]);
+
   const hasActiveFilters = Boolean(selectedState || selectedDistrict || searchQuery || startDate || endDate);
 
   const hasSyncErrors =
@@ -462,7 +551,21 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAutoRefresh((v) => !v)}
+              title="Automatically refresh every 60 seconds during active field hours"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium shadow-sm transition ${
+                autoRefresh
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                  : 'border-black/10 bg-white text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]'
+              }`}
+            >
+              <Radio className={`h-3.5 w-3.5 ${autoRefresh ? 'animate-pulse text-emerald-600' : ''}`} />
+              {autoRefresh ? 'Live 60s: ON' : 'Auto-Refresh'}
+            </button>
+
             <button
               type="button"
               onClick={() => syncProject(activeProjectId, activeProject)}
@@ -605,6 +708,18 @@ export default function App() {
                   {villageComparison.summary.completedCount}/{villageComparison.summary.totalSampleVillages}
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('quality')}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                  activeTab === 'quality'
+                    ? 'bg-[#1D1D1F] text-white shadow-sm'
+                    : 'text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>Quality Summary</span>
+              </button>
             </div>
 
             {activeCache.loading && (
@@ -714,6 +829,65 @@ export default function App() {
           </div>
         </section>
 
+        {/* District Progress Bars */}
+        {districtProgress.length > 0 && (
+          <section className="rounded-2xl border border-black/[0.06] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <MapPin className="h-4 w-4 text-[#0071E3]" />
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6E6E73]">
+                  District Sample Progress ({activeProject.label})
+                </h2>
+              </div>
+              <span className="text-[11px] text-[#86868B]">
+                Click a district to filter {selectedDistrict ? '(click again to clear)' : ''}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              {districtProgress.map((d) => {
+                const isSelected = selectedDistrict === d.district;
+                const barColor =
+                  d.pct >= 100 ? 'bg-emerald-500' : d.pct >= 60 ? 'bg-[#0071E3]' : 'bg-amber-500';
+                return (
+                  <button
+                    key={d.district}
+                    type="button"
+                    onClick={() =>
+                      setSelectedDistrict((prev) => (prev === d.district ? '' : d.district))
+                    }
+                    className={`rounded-xl border p-3 text-left transition ${
+                      isSelected
+                        ? 'border-[#0071E3] bg-blue-50/60 ring-2 ring-[#0071E3]/20'
+                        : 'border-black/[0.06] bg-[#FAFAFC] hover:bg-white hover:border-black/15'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-semibold text-[#1D1D1F]" title={d.district}>
+                        {d.district}
+                      </span>
+                      <span className="shrink-0 text-[11px] font-semibold tabular-nums text-[#6E6E73]">
+                        {d.target > 0 ? `${d.pct}%` : '—'}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex items-baseline justify-between text-xs tabular-nums">
+                      <span className="font-bold text-[#1D1D1F]">{d.collected.toLocaleString()}</span>
+                      <span className="text-[11px] text-[#86868B]">
+                        {d.target > 0 ? `/ ${d.target.toLocaleString()} target` : 'collected'}
+                      </span>
+                    </div>
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/[0.06]">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                        style={{ width: `${d.target > 0 ? d.pct : 0}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {/* Controls Bar */}
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
           {/* Segmented View Switcher (shown when 2 forms are connected) */}
@@ -821,18 +995,22 @@ export default function App() {
               />
             </div>
 
-            <div className="hidden xl:flex items-center gap-1">
+            <div className="flex items-center gap-1 rounded-xl bg-[#F5F5F7] p-1">
               {[
-                { label: 'All', days: null },
-                { label: '7d', days: 7 },
-                { label: '14d', days: 14 },
-                { label: '30d', days: 30 },
+                { id: 'today', label: 'Today' },
+                { id: 'yesterday', label: 'Yesterday' },
+                { id: '7d', label: 'Last 7 Days' },
+                { id: 'all', label: 'All' },
               ].map((q) => (
                 <button
-                  key={q.label}
+                  key={q.id}
                   type="button"
-                  onClick={() => applyQuickRange(q.days)}
-                  className="rounded-lg border border-black/[0.08] bg-white px-2 py-1 text-[11px] font-medium text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F] transition"
+                  onClick={() => applyQuickPreset(q.id)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                    activePreset === q.id
+                      ? 'bg-white text-[#1D1D1F] shadow-sm'
+                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                  }`}
                 >
                   {q.label}
                 </button>
@@ -928,6 +1106,14 @@ export default function App() {
             sortBy={villageSortBy}
             sortDir={villageSortDir}
             onSort={handleVillageSort}
+          />
+        )}
+
+        {/* TAB 3: CFI QUALITY SUMMARY DASHBOARD */}
+        {activeTab === 'quality' && (
+          <QualityDashboard
+            records={activeCache.form1Records}
+            isCfiProject={activeProjectId === 'cfi'}
           />
         )}
       </main>
