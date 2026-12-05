@@ -201,7 +201,7 @@ export default function VillageTracker({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchQueryChange(e.target.value)}
-              placeholder="Search village or block..."
+              placeholder="Search village, block, Pashu Sakhi, CRP..."
               className="w-48 rounded-xl border border-black/10 bg-[#FAFAFC] pl-8 pr-7 py-1.5 text-xs text-[#1D1D1F] focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
             />
             {searchQuery && (
@@ -265,6 +265,26 @@ export default function VillageTracker({
                   <div className="flex items-center gap-1.5">
                     <span>District / Block</span>
                     <SortIcon active={sortBy === 'district'} dir={sortDir} />
+                  </div>
+                </th>
+
+                <th
+                  onClick={() => onSort('pashuSakhi')}
+                  className="min-w-[140px] cursor-pointer select-none border-b border-black/[0.07] px-3 py-3 text-xs font-semibold uppercase tracking-wider text-[#6E6E73] hover:text-[#1D1D1F]"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span>Pashu Sakhi</span>
+                    <SortIcon active={sortBy === 'pashuSakhi'} dir={sortDir} />
+                  </div>
+                </th>
+
+                <th
+                  onClick={() => onSort('crp')}
+                  className="min-w-[140px] cursor-pointer select-none border-b border-black/[0.07] px-3 py-3 text-xs font-semibold uppercase tracking-wider text-[#6E6E73] hover:text-[#1D1D1F]"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span>CRP</span>
+                    <SortIcon active={sortBy === 'crp'} dir={sortDir} />
                   </div>
                 </th>
 
@@ -344,7 +364,7 @@ export default function VillageTracker({
             <tbody className="divide-y divide-black/[0.05]">
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={hasForm2 ? 9 : 7} className="py-16 text-center text-sm text-[#6E6E73]">
+                  <td colSpan={hasForm2 ? 11 : 9} className="py-16 text-center text-sm text-[#6E6E73]">
                     No villages match the current filters.
                   </td>
                 </tr>
@@ -414,6 +434,44 @@ export default function VillageTracker({
                           </div>
                         </td>
 
+                        <td className="border-b border-black/[0.05] px-3 py-3">
+                          {row.pashuSakhi?.name ? (
+                            <div className="flex flex-col leading-tight">
+                              <span className="text-xs font-medium text-[#1D1D1F]">{row.pashuSakhi.name}</span>
+                              {row.pashuSakhi.phone && (
+                                <a
+                                  href={`tel:${row.pashuSakhi.phone}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="text-[11px] text-[#0071E3] hover:underline tabular-nums"
+                                >
+                                  {row.pashuSakhi.phone}
+                                </a>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-[#C7C7CC]">—</span>
+                          )}
+                        </td>
+
+                        <td className="border-b border-black/[0.05] px-3 py-3">
+                          {row.crp?.name ? (
+                            <div className="flex flex-col leading-tight">
+                              <span className="text-xs font-medium text-[#1D1D1F]">{row.crp.name}</span>
+                              {row.crp.phone && (
+                                <a
+                                  href={`tel:${row.crp.phone}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="text-[11px] text-[#0071E3] hover:underline tabular-nums"
+                                >
+                                  {row.crp.phone}
+                                </a>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-[#C7C7CC]">—</span>
+                          )}
+                        </td>
+
                         <td className="border-b border-black/[0.05] px-3 py-3 text-right tabular-nums text-xs font-semibold text-[#6E6E73]">
                           {row.target > 0 ? row.target.toLocaleString() : '—'}
                         </td>
@@ -467,7 +525,7 @@ export default function VillageTracker({
                       {/* Expanded Surveyor Breakdown for this Village */}
                       {isExpanded && (
                         <tr className="bg-[#FAFAFC]">
-                          <td colSpan={hasForm2 ? 9 : 7} className="border-b border-black/[0.06] px-10 py-3">
+                          <td colSpan={hasForm2 ? 11 : 9} className="border-b border-black/[0.06] px-10 py-3">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-[#6E6E73] mr-1">
                                 <MapPin className="h-3 w-3" />
@@ -503,6 +561,8 @@ export default function VillageTracker({
                 <td className="border-t border-black/[0.08] px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#1D1D1F]">
                   Totals ({rows.length} villages)
                 </td>
+                <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#6E6E73]" />
+                <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#6E6E73]" />
                 <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#6E6E73]" />
                 <td className="border-t border-black/[0.08] px-3 py-3 text-right tabular-nums text-xs font-bold text-[#1D1D1F]">
                   {summary.totalTarget.toLocaleString()}

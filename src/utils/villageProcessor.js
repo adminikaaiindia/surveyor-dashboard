@@ -199,7 +199,7 @@ export function buildVillageComparison({
       if (statusFilter !== 'done' && r.status !== statusFilter) return false;
     }
     if (q) {
-      const hay = `${r.name} ${r.district || ''} ${r.block || ''} ${r.cluster || ''} ${r.state || ''}`.toLowerCase();
+      const hay = `${r.name} ${r.district || ''} ${r.block || ''} ${r.cluster || ''} ${r.state || ''} ${r.pashuSakhi?.name || ''} ${r.pashuSakhi?.phone || ''} ${r.crp?.name || ''} ${r.crp?.phone || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -211,6 +211,8 @@ export function buildVillageComparison({
     filtered = [...filtered].sort((a, b) => {
       if (sortBy === 'name') return a.name.localeCompare(b.name) * dir;
       if (sortBy === 'district') return (a.district || '').localeCompare(b.district || '') * dir;
+      if (sortBy === 'pashuSakhi') return (a.pashuSakhi?.name || '').localeCompare(b.pashuSakhi?.name || '') * dir;
+      if (sortBy === 'crp') return (a.crp?.name || '').localeCompare(b.crp?.name || '') * dir;
       if (sortBy === 'target') return (a.target - b.target) * dir;
       if (sortBy === 'form1') return (a.form1 - b.form1) * dir;
       if (sortBy === 'form2') return (a.form2 - b.form2) * dir;
@@ -275,6 +277,10 @@ export function exportVillageCsv({ comparison, projectLabel, hasForm2, form1Name
     comparison.groupByField === 'state' ? 'State' : 'Type',
     'District',
     'Block',
+    'Pashu Sakhi',
+    'Pashu Sakhi Phone',
+    'CRP',
+    'CRP Phone',
     'Target Sample',
     ...(hasForm2 ? [form1Name, form2Name] : []),
     'Collected',
@@ -294,6 +300,10 @@ export function exportVillageCsv({ comparison, projectLabel, hasForm2, form1Name
       comparison.groupByField === 'state' ? r.state || '' : r.type || '',
       r.district || '',
       r.block || '',
+      r.pashuSakhi?.name || '',
+      r.pashuSakhi?.phone || '',
+      r.crp?.name || '',
+      r.crp?.phone || '',
       r.target,
       ...(hasForm2 ? [r.form1, r.form2] : []),
       r.collected,
