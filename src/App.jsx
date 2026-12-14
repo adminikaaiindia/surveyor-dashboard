@@ -665,7 +665,7 @@ export default function App() {
                 }`}
               >
                 <MapPin className="h-3.5 w-3.5" strokeWidth={1.5} />
-                <span>Villages</span>
+                <span>{villageComparison.entityPlural || 'Villages'}</span>
                 <span
                   className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${
                     activeTab === 'villages'

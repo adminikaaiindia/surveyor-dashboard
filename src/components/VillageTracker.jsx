@@ -114,7 +114,9 @@ export default function VillageTracker({
   onSort,
 }) {
   const [expandedId, setExpandedId] = useState(null);
-  const { rows, unmatched, groups, districts, groupByField, summary } = comparison;
+  const { rows, unmatched, groups, districts, groupByField, entityLabel = 'Village', entityPlural = 'Villages', summary } = comparison;
+  const entityLabelLower = entityLabel.toLowerCase();
+  const entityPluralLower = entityPlural.toLowerCase();
 
   const toggleExpand = (id) => {
     setExpandedId((prev) => (prev === id ? null : id));
@@ -124,25 +126,25 @@ export default function VillageTracker({
   const f2Short = form2Name.split(' - ').pop() || 'Form 2';
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-5">
       {/* Village KPI Strip — primary progress card + 3 quiet stat cells */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        <div className="sm:col-span-2 rounded-xl border border-black/[0.08] bg-white p-5">
-          <div className="flex items-center justify-between">
+      <section className="grid grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3">
+        <div className="col-span-3 lg:col-span-2 rounded-xl border border-black/[0.08] bg-white p-3.5 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-[#525866]">Collected vs sample target</span>
-            <span className="text-xs font-semibold text-[#0A5B8D] tabular-nums">
+            <span className="text-xs font-semibold text-[#0A5B8D] tabular-nums shrink-0">
               {summary.overallPct}% complete
             </span>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold tracking-tight tabular-nums text-[#14181F]">
+          <div className="mt-1.5 sm:mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="text-xl sm:text-2xl font-semibold tracking-tight tabular-nums text-[#14181F]">
               {summary.matchedCollected.toLocaleString()}
             </span>
-            <span className="text-sm font-normal text-[#68707D] tabular-nums">
+            <span className="text-xs sm:text-sm font-normal text-[#68707D] tabular-nums">
               of {summary.totalTarget.toLocaleString()} target households
             </span>
           </div>
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#F1F3F5]">
+          <div className="mt-2.5 sm:mt-3 h-2 w-full overflow-hidden rounded-full bg-[#F1F3F5]">
             <div
               className="h-full rounded-full bg-[#0A5B8D] transition-[width] duration-200 ease-out"
               style={{ width: `${Math.min(100, summary.overallPct)}%` }}
@@ -150,60 +152,60 @@ export default function VillageTracker({
           </div>
         </div>
 
-        <div className="rounded-xl border border-black/[0.08] bg-white p-5">
-          <span className="text-xs font-medium text-[#525866]">Target reached</span>
-          <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-[#0B6B2E]">
+        <div className="rounded-xl border border-black/[0.08] bg-white p-3 sm:p-5">
+          <span className="text-[11px] sm:text-xs font-medium text-[#525866] block truncate">Target reached</span>
+          <p className="mt-1 sm:mt-2 text-lg sm:text-2xl font-semibold tracking-tight tabular-nums text-[#0B6B2E]">
             {summary.completedCount}{' '}
-            <span className="text-sm font-normal text-[#68707D]">/ {summary.totalSampleVillages}</span>
+            <span className="text-xs sm:text-sm font-normal text-[#68707D]">/ {summary.totalSampleVillages}</span>
           </p>
-          <p className="mt-1 text-xs text-[#68707D]">
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-[#68707D] truncate">
             {summary.overTargetCount > 0
               ? `${summary.overTargetCount} above target`
-              : 'At or above sample'}
+              : 'At or above'}
           </p>
         </div>
 
-        <div className="rounded-xl border border-black/[0.08] bg-white p-5">
-          <span className="text-xs font-medium text-[#525866]">In progress</span>
-          <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-amber-700">
+        <div className="rounded-xl border border-black/[0.08] bg-white p-3 sm:p-5">
+          <span className="text-[11px] sm:text-xs font-medium text-[#525866] block truncate">In progress</span>
+          <p className="mt-1 sm:mt-2 text-lg sm:text-2xl font-semibold tracking-tight tabular-nums text-amber-700">
             {summary.inProgressCount}
           </p>
-          <p className="mt-1 text-xs text-[#68707D]">Below target sample</p>
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-[#68707D] truncate">Below target</p>
         </div>
 
-        <div className="rounded-xl border border-black/[0.08] bg-white p-5">
-          <span className="text-xs font-medium text-[#525866]">Not started</span>
-          <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-[#14181F]">
+        <div className="rounded-xl border border-black/[0.08] bg-white p-3 sm:p-5">
+          <span className="text-[11px] sm:text-xs font-medium text-[#525866] block truncate">Not started</span>
+          <p className="mt-1 sm:mt-2 text-lg sm:text-2xl font-semibold tracking-tight tabular-nums text-[#14181F]">
             {summary.notStartedCount}
           </p>
-          <p className="mt-1 text-xs text-[#68707D]">
+          <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-[#68707D] truncate">
             {summary.unmatchedCollected > 0
-              ? `${summary.unmatchedCollected} unmatched below`
-              : '0 submissions yet'}
+              ? `${summary.unmatchedCollected} unmatched`
+              : '0 submissions'}
           </p>
         </div>
       </section>
 
       {/* Filter Bar */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.08] bg-white p-3">
-        <div className="inline-flex flex-wrap rounded-lg bg-[#F1F3F5] p-1">
+      <section className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-3 rounded-xl border border-black/[0.08] bg-white p-2.5 sm:p-3">
+        <div className="flex flex-wrap rounded-lg bg-[#F1F3F5] p-1 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => onGroupFilterChange('all')}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`flex-1 sm:flex-none rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors ${
               groupFilter === 'all'
                 ? 'bg-white text-[#14181F] border border-black/[0.06]'
                 : 'text-[#525866] hover:text-[#14181F]'
             }`}
           >
-            All {groupByField === 'state' ? 'states' : 'villages'}
+            All {groupByField === 'state' ? 'states' : entityPluralLower}
           </button>
           {groups.map((g) => (
             <button
               key={g}
               type="button"
               onClick={() => onGroupFilterChange(g)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`flex-1 sm:flex-none rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors ${
                 groupFilter === g
                   ? 'bg-white text-[#14181F] border border-black/[0.06]'
                   : 'text-[#525866] hover:text-[#14181F]'
@@ -214,15 +216,15 @@ export default function VillageTracker({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
+          <div className="relative w-full sm:w-52">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#68707D]" strokeWidth={1.5} />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchQueryChange(e.target.value)}
-              placeholder="Search village, block, or contact"
-              className="w-52 rounded-lg border border-black/10 bg-[#F8F9FA] pl-8 pr-7 py-1.5 text-xs text-[#14181F] placeholder:text-[#68707D] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
+              placeholder={`Search ${entityLabelLower}, block, or contact`}
+              className="w-full rounded-lg border border-black/10 bg-[#F8F9FA] pl-8 pr-7 py-1.5 text-xs text-[#14181F] placeholder:text-[#68707D] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
             />
             {searchQuery && (
               <button
@@ -235,35 +237,291 @@ export default function VillageTracker({
             )}
           </div>
 
-          <select
-            value={districtFilter}
-            onChange={(e) => onDistrictFilterChange(e.target.value)}
-            className="rounded-lg border border-black/10 bg-[#F8F9FA] px-3 py-1.5 text-xs font-medium text-[#14181F] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
-          >
-            <option value="all">All districts</option>
-            {districts.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
+          <div className="grid grid-cols-2 sm:flex items-center gap-2">
+            <select
+              value={districtFilter}
+              onChange={(e) => onDistrictFilterChange(e.target.value)}
+              className="min-w-0 w-full sm:w-auto rounded-lg border border-black/10 bg-[#F8F9FA] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#14181F] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
+            >
+              <option value="all">All districts</option>
+              {districts.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
 
-          <select
-            value={statusFilter}
-            onChange={(e) => onStatusFilterChange(e.target.value)}
-            className="rounded-lg border border-black/10 bg-[#F8F9FA] px-3 py-1.5 text-xs font-medium text-[#14181F] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
-          >
-            <option value="all">All statuses</option>
-            <option value="done">Target reached</option>
-            <option value="in_progress">In progress</option>
-            <option value="not_started">Not started</option>
-            <option value="over_target">Over target only</option>
-          </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => onStatusFilterChange(e.target.value)}
+              className="min-w-0 w-full sm:w-auto rounded-lg border border-black/10 bg-[#F8F9FA] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#14181F] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
+            >
+              <option value="all">All statuses</option>
+              <option value="done">Target reached</option>
+              <option value="in_progress">In progress</option>
+              <option value="not_started">Not started</option>
+              <option value="over_target">Over target only</option>
+            </select>
+          </div>
         </div>
       </section>
 
-      {/* Main Village Comparison Table */}
-      <div className="rounded-xl border border-black/[0.08] bg-white overflow-hidden">
+      {/* Mobile & Tablet Village Cards (No horizontal scroll) */}
+      <div className="lg:hidden space-y-2.5">
+        {/* Sort & Summary Bar */}
+        <div className="rounded-xl border border-black/[0.08] bg-white p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#14181F]">
+              {entityPlural} ({rows.length})
+            </span>
+            <div className="flex items-center gap-1.5">
+              <select
+                value={sortBy === 'default' ? 'name' : sortBy}
+                onChange={(e) => onSort(e.target.value)}
+                aria-label="Sort villages by"
+                className="rounded-lg border border-black/10 bg-[#F8F9FA] px-2.5 py-1 text-xs font-medium text-[#14181F] focus:border-[#0A5B8D] focus:bg-white focus:outline-none"
+              >
+                <option value="name">Sort: {entityLabel}</option>
+                <option value="district">Sort: District</option>
+                <option value="collected">Sort: Collected</option>
+                <option value="target">Sort: Target</option>
+                <option value="remaining">Sort: Diff / Left</option>
+                <option value="pct">Sort: Progress</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => onSort(sortBy === 'default' ? 'name' : sortBy)}
+                aria-label="Toggle sort direction"
+                className="inline-flex items-center justify-center rounded-lg border border-black/10 bg-[#F8F9FA] p-1.5 text-[#525866] active:bg-[#E8ECF0]"
+              >
+                <SortIcon active={sortBy !== 'default'} dir={sortDir} />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-[#F8F9FA] px-2.5 py-1.5 text-[11px] tabular-nums">
+            <span className="font-medium text-[#525866]">
+              Total:{' '}
+              <strong className="text-[#14181F]">{summary.matchedCollected.toLocaleString()}</strong> /{' '}
+              {summary.totalTarget.toLocaleString()} ({summary.overallPct}%)
+            </span>
+            {hasForm2 && (
+              <span className="font-medium">
+                <span className="text-[#0A5B8D]">{f1Short}: {summary.totalForm1.toLocaleString()}</span>
+                <span className="text-[#9AA5B1]"> · </span>
+                <span className="text-[#0B6B2E]">{f2Short}: {summary.totalForm2.toLocaleString()}</span>
+              </span>
+            )}
+          </div>
+        </div>
+
+        {rows.length === 0 ? (
+          <div className="rounded-xl border border-black/[0.08] bg-white py-12 px-4 text-center text-sm text-[#6E6E73]">
+            No {entityPluralLower} match the current filters.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {rows.map((row) => {
+              const isExpanded = expandedId === row.id;
+              const hasContacts = Boolean(
+                (Array.isArray(row.pashuSakhi) ? row.pashuSakhi.length > 0 : row.pashuSakhi) ||
+                  (Array.isArray(row.crp) ? row.crp.length > 0 : row.crp) ||
+                  (Array.isArray(row.pi) ? row.pi.length > 0 : row.pi?.name)
+              );
+              const canExpand = row.surveyorList.length > 0 || hasContacts;
+              const barColor =
+                row.status === 'over_target'
+                  ? 'bg-[#0A5B8D]'
+                  : row.status === 'completed'
+                    ? 'bg-[#0B6B2E]'
+                    : row.status === 'extra'
+                      ? 'bg-slate-500'
+                      : 'bg-amber-500';
+
+              return (
+                <div
+                  key={row.id}
+                  className="rounded-xl border border-black/[0.08] bg-white overflow-hidden"
+                >
+                  <div
+                    onClick={() => canExpand && toggleExpand(row.id)}
+                    className={`p-3 space-y-2.5 ${canExpand ? 'cursor-pointer active:bg-[#F8F9FA]' : ''}`}
+                  >
+                    {/* Header: Village Name + Status */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-semibold text-[#1D1D1F] leading-snug">
+                            {row.name}
+                          </span>
+                          {row.type && (
+                            <span
+                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                                row.type === 'Sample'
+                                  ? 'bg-blue-50 text-blue-700'
+                                  : row.type === 'Control'
+                                    ? 'bg-slate-100 text-slate-700'
+                                    : 'bg-purple-50 text-purple-700'
+                              }`}
+                            >
+                              {row.type}
+                            </span>
+                          )}
+                          {row.isClc && (
+                            <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                              CLC
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[#68707D]">
+                          {[row.district, row.block, row.state].filter(Boolean).join(' · ')}
+                        </p>
+                      </div>
+                      <div className="shrink-0">
+                        <StatusBadge status={row.status} />
+                      </div>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div className="flex items-center gap-2">
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#F1F3F5]">
+                        <div
+                          className={`h-full rounded-full transition-all ${barColor}`}
+                          style={{ width: `${Math.min(100, row.pct)}%` }}
+                        />
+                      </div>
+                      <span className="text-xs font-semibold tabular-nums text-[#14181F] shrink-0">
+                        {row.target > 0 ? `${row.pct}%` : '—'}
+                      </span>
+                    </div>
+
+                    {/* Key Metrics Row */}
+                    <div className="grid grid-cols-3 gap-1.5 rounded-lg bg-[#F8F9FA] p-2 text-center">
+                      <div>
+                        <div className="text-[10px] font-medium text-[#68707D]">Collected</div>
+                        <div className="text-sm font-bold tabular-nums text-[#14181F]">
+                          {row.collected.toLocaleString()}
+                        </div>
+                      </div>
+                      <div className="border-x border-black/[0.06]">
+                        <div className="text-[10px] font-medium text-[#68707D]">Target</div>
+                        <div className="text-sm font-semibold tabular-nums text-[#525866]">
+                          {row.target > 0 ? row.target.toLocaleString() : '—'}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-medium text-[#68707D]">Diff / Left</div>
+                        <div className="text-xs font-semibold tabular-nums mt-0.5">
+                          {row.target <= 0 ? (
+                            <span className="text-purple-700">+{row.collected}</span>
+                          ) : row.diff > 0 ? (
+                            <span className="text-blue-700">+{row.diff} over</span>
+                          ) : row.diff === 0 ? (
+                            <span className="text-emerald-700">Exact</span>
+                          ) : (
+                            <span className="text-amber-700">{row.remaining} left</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Form 1 / Form 2 split + Expand hint */}
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
+                      {hasForm2 ? (
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums font-medium">
+                          <span className="inline-flex items-center gap-1 text-[#0A5B8D] whitespace-nowrap">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#0A5B8D]" />
+                            {f1Short}: {row.form1.toLocaleString()}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[#0B6B2E] whitespace-nowrap">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#0B6B2E]" />
+                            {f2Short}: {row.form2.toLocaleString()}
+                          </span>
+                        </div>
+                      ) : (
+                        <span />
+                      )}
+
+                      {canExpand && (
+                        <span className="inline-flex items-center gap-1 font-medium text-[#0A5B8D] shrink-0">
+                          {isExpanded ? 'Hide details' : 'Contacts & surveyors'}
+                          {isExpanded ? (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          )}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Expanded Contacts & Surveyors */}
+                  {isExpanded && (
+                    <div className="border-t border-black/[0.06] bg-[#F8F9FA] p-3 space-y-2.5">
+                      {hasContacts && (
+                        <div className="grid grid-cols-1 gap-2 text-xs">
+                          {(Array.isArray(row.pashuSakhi) ? row.pashuSakhi.length > 0 : row.pashuSakhi) && (
+                            <div className="flex items-start justify-between gap-2 rounded-lg bg-white border border-black/[0.06] px-2.5 py-1.5">
+                              <span className="text-[11px] font-medium text-[#68707D] shrink-0">Pashu Sakhi</span>
+                              <div className="text-right">
+                                <ContactCell value={row.pashuSakhi} />
+                              </div>
+                            </div>
+                          )}
+                          {(Array.isArray(row.crp) ? row.crp.length > 0 : row.crp) && (
+                            <div className="flex items-start justify-between gap-2 rounded-lg bg-white border border-black/[0.06] px-2.5 py-1.5">
+                              <span className="text-[11px] font-medium text-[#68707D] shrink-0">CRP</span>
+                              <div className="text-right">
+                                <ContactCell value={row.crp} />
+                              </div>
+                            </div>
+                          )}
+                          {(Array.isArray(row.pi) ? row.pi.length > 0 : row.pi?.name) && (
+                            <div className="flex items-start justify-between gap-2 rounded-lg bg-white border border-black/[0.06] px-2.5 py-1.5">
+                              <span className="text-[11px] font-medium text-[#68707D] shrink-0">PI</span>
+                              <div className="text-right">
+                                <ContactCell value={row.pi} />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {row.surveyorList.length > 0 && (
+                        <div className="space-y-1.5">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#525866]">
+                            <MapPin className="h-3 w-3" strokeWidth={1.5} />
+                            Surveyors in {row.name}
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {row.surveyorList.map((s) => (
+                              <span
+                                key={s.name}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-2 py-1 text-xs"
+                              >
+                                <span className="font-medium text-[#1D1D1F]">{s.name}</span>
+                                <span className="font-bold tabular-nums text-[#0071E3]">{s.total}</span>
+                                {hasForm2 && (
+                                  <span className="text-[10px] text-[#86868B] tabular-nums">
+                                    ({s.form1}/{s.form2})
+                                  </span>
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Main Village Comparison Table (Desktop) */}
+      <div className="hidden lg:block rounded-xl border border-black/[0.08] bg-white overflow-hidden">
         <div className="matrix-scroll overflow-x-auto max-h-[68vh]">
           <table className="w-full border-separate border-spacing-0 text-left text-sm">
             <thead className="sticky top-0 z-20 bg-[#F8F9FA]">
@@ -273,7 +531,7 @@ export default function VillageTracker({
                   className="cursor-pointer select-none border-b border-black/[0.08] px-4 py-3 text-xs font-medium text-[#525866] hover:text-[#14181F] transition-colors"
                 >
                   <div className="flex items-center gap-1.5">
-                    <span>Village ({rows.length})</span>
+                    <span>{entityLabel} ({rows.length})</span>
                     <SortIcon active={sortBy === 'name'} dir={sortDir} />
                   </div>
                 </th>
@@ -395,7 +653,7 @@ export default function VillageTracker({
               {rows.length === 0 ? (
                 <tr>
                   <td colSpan={hasForm2 ? 12 : 10} className="py-16 text-center text-sm text-[#6E6E73]">
-                    No villages match the current filters.
+                    No {entityPluralLower} match the current filters.
                   </td>
                 </tr>
               ) : (
@@ -578,7 +836,7 @@ export default function VillageTracker({
             <tfoot className="sticky bottom-0 z-20 bg-[#F1F3F5]">
               <tr>
                 <td className="border-t border-black/[0.08] px-4 py-3 text-xs font-semibold text-[#14181F]">
-                  Totals ({rows.length} villages)
+                  Totals ({rows.length} {entityPluralLower})
                 </td>
                 <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />
                 <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />

@@ -1,5 +1,15 @@
-import { getFieldValue, normalizeDateKey, normalizeSurveyorLabel } from './dataProcessor';
+import { getFieldValue, normalizeDateKey, normalizeSurveyorLabel, resolveLocationLabel } from './dataProcessor';
 import { VILLAGE_SAMPLES } from '../data/villageSamples';
+
+function titleCaseName(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .split(' ')
+    .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : ''))
+    .join(' ');
+}
 
 function normalizeKey(raw) {
   if (raw == null) return '';
@@ -118,8 +128,39 @@ export function buildVillageComparison({
       const rawVillage = getFieldValue(rec, villageField);
       const nk = normalizeKey(rawVillage);
       const sk = slugKey(rawVillage);
-      const matchedId = (nk && codeToId.get(nk)) || (sk && codeToId.get(sk)) || null;
+      let matchedId = (nk && codeToId.get(nk)) || (sk && codeToId.get(sk)) || null;
       const surveyor = normalizeSurveyorLabel(getFieldValue(rec, surveyorField));
+
+      if (!matchedId && sampleDef.dynamicFromSubmissions && sk) {
+        const displayName = titleCaseName(rawVillage);
+        const district = resolveLocationLabel(
+          rec,
+          config.districtField,
+          config.districtLabels,
+          config.defaultDistrict
+        ) || 'Goa';
+        const type = sampleDef.typeField
+          ? resolveLocationLabel(rec, sampleDef.typeField, sampleDef.typeLabels, sampleDef.entityLabel || 'Local Body')
+          : (sampleDef.entityLabel || 'Local Body');
+        const newEntry = {
+          id: sk,
+          name: displayName,
+          district,
+          block: '—',
+          type,
+          target: sampleDef.defaultTarget ?? 15,
+          order: villageEntries.length,
+          form1: 0,
+          form2: 0,
+          collected: 0,
+          surveyors: {},
+        };
+        villageEntries.push(newEntry);
+        entryById.set(sk, newEntry);
+        if (nk) codeToId.set(nk, sk);
+        codeToId.set(sk, sk);
+        matchedId = sk;
+      }
 
       if (matchedId && entryById.has(matchedId)) {
         const entry = entryById.get(matchedId);
@@ -260,6 +301,8 @@ export function buildVillageComparison({
     groups,
     districts,
     groupByField: sampleDef.groupByField,
+    entityLabel: sampleDef.entityLabel || 'Village',
+    entityPlural: sampleDef.entityPlural || 'Villages',
     summary: {
       totalTarget,
       totalForm1,
