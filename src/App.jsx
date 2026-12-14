@@ -59,6 +59,13 @@ const CFI_DISTRICT_LABELS = {
   west_godavari_eluru: 'West Godavari (Eluru)',
 };
 
+const GOA_DISTRICT_LABELS = {
+  '1': 'North Goa',
+  '2': 'South Goa',
+  north_goa: 'North Goa',
+  south_goa: 'South Goa',
+};
+
 const DEFAULT_PROJECTS = {
   akrsp: {
     id: 'akrsp',
@@ -150,29 +157,71 @@ const DEFAULT_PROJECTS = {
       detectedFields: [],
     },
   },
+  swayampurna_goa: {
+    id: 'swayampurna_goa',
+    label: 'Swayampurna Goa',
+    subtitle: 'Household Beneficiary Survey',
+    form1: {
+      name: 'Swayampurna Goa — Household Beneficiary Questionnaire',
+      preset: 'kobo',
+      url: 'https://kf.kobotoolbox.org/api/v2/assets/athpjqC54XQxa3vpy2T43D/data/?format=json',
+      authType: 'kobo_token',
+      token: KOBO_TOKEN,
+      username: '',
+      password: '',
+      customHeaderName: '',
+      customHeaderValue: '',
+      dataPath: 'results',
+      surveyorField: '_submitted_by',
+      dateField: '_submission_time',
+      stateField: '',
+      defaultState: 'Goa',
+      districtField: 'main_survey/sec_a/district',
+      stateLabels: {},
+      districtLabels: GOA_DISTRICT_LABELS,
+      detectedFields: [],
+    },
+    form2: {
+      name: 'Swayampurna Goa — Form 2 (Optional)',
+      preset: 'kobo',
+      url: '',
+      authType: 'kobo_token',
+      token: KOBO_TOKEN,
+      username: '',
+      password: '',
+      customHeaderName: '',
+      customHeaderValue: '',
+      dataPath: 'results',
+      surveyorField: '_submitted_by',
+      dateField: '_submission_time',
+      stateField: '',
+      defaultState: 'Goa',
+      districtField: 'main_survey/sec_a/district',
+      stateLabels: {},
+      districtLabels: GOA_DISTRICT_LABELS,
+      detectedFields: [],
+    },
+  },
 };
 
-const PROJECT_ORDER = ['akrsp', 'cfi'];
+const PROJECT_ORDER = ['akrsp', 'cfi', 'swayampurna_goa'];
 
 function loadSavedProjects() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_PROJECTS;
     const parsed = JSON.parse(raw);
-    return {
-      akrsp: {
-        ...DEFAULT_PROJECTS.akrsp,
-        ...(parsed.akrsp || {}),
-        form1: { ...DEFAULT_PROJECTS.akrsp.form1, ...(parsed.akrsp?.form1 || {}) },
-        form2: { ...DEFAULT_PROJECTS.akrsp.form2, ...(parsed.akrsp?.form2 || {}) },
-      },
-      cfi: {
-        ...DEFAULT_PROJECTS.cfi,
-        ...(parsed.cfi || {}),
-        form1: { ...DEFAULT_PROJECTS.cfi.form1, ...(parsed.cfi?.form1 || {}) },
-        form2: { ...DEFAULT_PROJECTS.cfi.form2, ...(parsed.cfi?.form2 || {}) },
-      },
-    };
+    return Object.fromEntries(
+      PROJECT_ORDER.map((pid) => [
+        pid,
+        {
+          ...DEFAULT_PROJECTS[pid],
+          ...(parsed[pid] || {}),
+          form1: { ...DEFAULT_PROJECTS[pid].form1, ...(parsed[pid]?.form1 || {}) },
+          form2: { ...DEFAULT_PROJECTS[pid].form2, ...(parsed[pid]?.form2 || {}) },
+        },
+      ]),
+    );
   } catch {
     return DEFAULT_PROJECTS;
   }
@@ -185,10 +234,14 @@ export default function App() {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Per-project fetched data cache
-  const [projectData, setProjectData] = useState({
-    akrsp: { form1Records: [], form2Records: [], loading: false, lastSyncedAt: null, form1Status: null, form2Status: null },
-    cfi: { form1Records: [], form2Records: [], loading: false, lastSyncedAt: null, form1Status: null, form2Status: null },
-  });
+  const [projectData, setProjectData] = useState(() =>
+    Object.fromEntries(
+      PROJECT_ORDER.map((pid) => [
+        pid,
+        { form1Records: [], form2Records: [], loading: false, lastSyncedAt: null, form1Status: null, form2Status: null },
+      ]),
+    ),
+  );
 
   // View & Filter state
   const [viewMode, setViewMode] = useState('split'); // 'split' | 'combined' | 'form1' | 'form2'
@@ -214,7 +267,7 @@ export default function App() {
   const activeCache = projectData[activeProjectId];
   const hasForm2 = Boolean(activeProject.form2?.url?.trim());
 
-  const syncProject = useCallback(async (projectId, customProjectCfg) => {
+  const syncProject = useCallback(async (projectId, customProjectCfg, { forceRefresh = false } = {}) => {
     const cfg = customProjectCfg || projects[projectId];
     if (!cfg) return;
 
@@ -231,7 +284,7 @@ export default function App() {
         const res = await fetch('/api/proxy-fetch', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...formCfg, paginate: true, maxPages: 25 }),
+          body: JSON.stringify({ ...formCfg, paginate: true, maxPages: 25, forceRefresh }),
         });
         const data = await res.json();
         if (!res.ok || !data.ok) {
@@ -262,10 +315,20 @@ export default function App() {
     }));
   }, [projects]);
 
-  // Initial sync for both projects so switching between AKRSP and Child Fund India is instant
+  // Initial sync: load active project first so KoboToolbox isn't throttled by 4 parallel fetches,
+  // then warm remaining projects sequentially in the background.
   useEffect(() => {
-    syncProject('akrsp', projects.akrsp);
-    syncProject('cfi', projects.cfi);
+    let cancelled = false;
+    (async () => {
+      await syncProject(activeProjectId, projects[activeProjectId]);
+      for (const pid of PROJECT_ORDER) {
+        if (cancelled || pid === activeProjectId) continue;
+        await syncProject(pid, projects[pid]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -285,6 +348,10 @@ export default function App() {
       setViewMode('form1');
     } else if (viewMode === 'form1' || viewMode === 'form2') {
       setViewMode('split');
+    }
+    const nextCache = projectData[nextId];
+    if (nextCache && !nextCache.loading && !nextCache.lastSyncedAt) {
+      syncProject(nextId, projects[nextId]);
     }
   };
 
@@ -311,7 +378,7 @@ export default function App() {
       // ignore storage quota
     }
     setIsModalOpen(false);
-    syncProject(activeProjectId, updatedProject);
+    syncProject(activeProjectId, updatedProject, { forceRefresh: true });
   };
 
   const handleSort = (columnKey) => {
@@ -436,41 +503,41 @@ export default function App() {
     (activeCache.form2Status && !activeCache.form2Status.ok);
 
   return (
-    <div className="min-h-screen bg-[#F6F7F8] text-[#14181F]">
+    <div className="min-h-screen bg-[#F6F7F8] text-[#14181F] overflow-x-clip">
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 border-b border-black/[0.07] bg-white">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-6 py-3">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2.5 sm:gap-3 px-3 sm:px-6 py-2.5 sm:py-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <img
               src="/logo.svg"
               alt="IKAAI Surveyor Dashboard"
-              className="h-9 w-9 rounded-lg select-none"
+              className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg select-none shrink-0"
             />
-            <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-[15px] font-semibold tracking-tight text-[#14181F]">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <h1 className="text-sm sm:text-[15px] font-semibold tracking-tight text-[#14181F] truncate">
                   Surveyor &amp; Village Tracker
                 </h1>
-                <span className="inline-flex items-center gap-1.5 text-xs text-[#525866]">
+                <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-[#525866] shrink-0">
                   <span className={`h-1.5 w-1.5 rounded-full ${activeCache.loading ? 'bg-[#0A5B8D]' : 'bg-[#0B6B2E]'}`} />
                   {activeCache.loading ? 'Syncing' : 'Kobo synced'}
                 </span>
               </div>
-              <p className="text-xs text-[#68707D]">
+              <p className="text-[11px] sm:text-xs text-[#68707D] truncate">
                 {activeProject.label} — {activeProject.subtitle}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex w-full sm:w-auto items-center gap-1.5 sm:gap-2">
             <button
               type="button"
-              onClick={() => syncProject(activeProjectId, activeProject)}
+              onClick={() => syncProject(activeProjectId, activeProject, { forceRefresh: true })}
               disabled={activeCache.loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-black/10 bg-white px-3 py-2 text-xs font-medium text-[#14181F] hover:bg-[#F1F3F5] disabled:opacity-50 transition-colors"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-lg border border-black/10 bg-white px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium text-[#14181F] hover:bg-[#F1F3F5] disabled:opacity-50 transition-colors"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${activeCache.loading ? 'animate-spin text-[#0A5B8D]' : 'text-[#525866]'}`} strokeWidth={1.5} />
-              {activeCache.loading ? 'Syncing' : 'Refresh'}
+              <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${activeCache.loading ? 'animate-spin text-[#0A5B8D]' : 'text-[#525866]'}`} strokeWidth={1.5} />
+              <span>{activeCache.loading ? 'Syncing' : 'Refresh'}</span>
             </button>
 
             <button
@@ -511,28 +578,30 @@ export default function App() {
                     ? 'Export filtered form submissions to Excel (.xlsx)'
                     : 'Export all form submissions to Excel (.xlsx)'
               }
-              className="inline-flex items-center gap-1.5 rounded-lg border border-black/10 bg-white px-3 py-2 text-xs font-medium text-[#14181F] hover:bg-[#F1F3F5] disabled:opacity-50 transition-colors"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-lg border border-black/10 bg-white px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium text-[#14181F] hover:bg-[#F1F3F5] disabled:opacity-50 transition-colors"
             >
-              <Download className="h-3.5 w-3.5 text-[#0B6B2E]" strokeWidth={1.5} />
-              {activeTab === 'villages' ? 'Export CSV' : 'Export Excel'}
+              <Download className="h-3.5 w-3.5 shrink-0 text-[#0B6B2E]" strokeWidth={1.5} />
+              <span className="sm:hidden">Export</span>
+              <span className="hidden sm:inline">{activeTab === 'villages' ? 'Export CSV' : 'Export Excel'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setIsModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0A5B8D] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#084A73] active:scale-[0.99] transition-colors"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A5B8D] px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs font-medium text-white hover:bg-[#084A73] active:scale-[0.99] transition-colors"
             >
-              <Plug className="h-3.5 w-3.5" strokeWidth={1.5} />
-              Configure APIs
+              <Plug className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+              <span className="sm:hidden">APIs</span>
+              <span className="hidden sm:inline">Configure APIs</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1600px] px-6 py-5 space-y-5">
+      <main className="mx-auto max-w-[1600px] px-3 sm:px-6 py-3 sm:py-5 space-y-3 sm:space-y-5">
         {/* Project Switcher (AKRSP | Child Fund India) & View Tabs (Surveyor | Villages) */}
-        <section className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white p-1">
+        <section className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-2 sm:inline-flex sm:flex-wrap items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white p-1 w-full sm:w-auto">
             {PROJECT_ORDER.map((pid) => {
               const proj = projects[pid];
               const cache = projectData[pid];
@@ -544,21 +613,23 @@ export default function App() {
                   key={pid}
                   type="button"
                   onClick={() => handleSwitchProject(pid)}
-                  className={`inline-flex items-center gap-2.5 rounded-lg px-3.5 py-2 text-left transition-colors ${
+                  className={`inline-flex items-center justify-between sm:justify-start gap-2 sm:gap-2.5 rounded-lg px-2.5 sm:px-3.5 py-2 text-left transition-colors min-w-0 ${
                     isActive
                       ? 'bg-[#0A5B8D] text-white'
                       : 'text-[#14181F] hover:bg-[#F1F3F5]'
                   }`}
                 >
-                  <Building2 className={`h-4 w-4 ${isActive ? 'text-white/85' : 'text-[#525866]'}`} strokeWidth={1.5} />
-                  <div className="flex flex-col leading-tight">
-                    <span className="text-xs font-semibold">{proj.label}</span>
-                    <span className={`text-[11px] ${isActive ? 'text-white/80' : 'text-[#68707D]'}`}>
-                      {proj.subtitle}
-                    </span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Building2 className={`h-4 w-4 shrink-0 hidden sm:block ${isActive ? 'text-white/85' : 'text-[#525866]'}`} strokeWidth={1.5} />
+                    <div className="flex flex-col leading-tight min-w-0">
+                      <span className="text-xs font-semibold truncate">{proj.label}</span>
+                      <span className={`hidden sm:inline text-[11px] truncate ${isActive ? 'text-white/80' : 'text-[#68707D]'}`}>
+                        {proj.subtitle}
+                      </span>
+                    </div>
                   </div>
                   <span
-                    className={`ml-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${
+                    className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${
                       isActive ? 'bg-white/15 text-white' : 'bg-[#F1F3F5] text-[#525866]'
                     }`}
                   >
@@ -569,13 +640,13 @@ export default function App() {
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-3 w-full sm:w-auto">
             {/* Primary Tabs: Surveyor | Villages */}
-            <div className="inline-flex items-center gap-1 rounded-xl border border-black/[0.08] bg-white p-1">
+            <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 rounded-xl border border-black/[0.08] bg-white p-1 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setActiveTab('surveyor')}
-                className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
+                className={`inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
                   activeTab === 'surveyor'
                     ? 'bg-[#14181F] text-white'
                     : 'text-[#525866] hover:bg-[#F1F3F5] hover:text-[#14181F]'
@@ -587,7 +658,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveTab('villages')}
-                className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
+                className={`inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
                   activeTab === 'villages'
                     ? 'bg-[#14181F] text-white'
                     : 'text-[#525866] hover:bg-[#F1F3F5] hover:text-[#14181F]'
@@ -633,30 +704,31 @@ export default function App() {
         {activeTab === 'surveyor' && (
           <>
         {/* KPI Cards */}
-        <section className={`grid grid-cols-1 sm:grid-cols-2 ${hasForm2 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-3`}>
-          <div className="rounded-xl border border-black/[0.08] bg-white p-5">
-            <span className="text-xs font-medium text-[#525866]">
+        <section className={`grid grid-cols-2 ${hasForm2 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-2 sm:gap-3`}>
+          <div className={`rounded-xl border border-black/[0.08] bg-white p-3 sm:p-5 ${!hasForm2 ? 'col-span-2 lg:col-span-1' : ''}`}>
+            <span className="text-[11px] sm:text-xs font-medium text-[#525866] block truncate">
               {hasForm2 ? 'Combined submissions' : 'Total submissions'}
             </span>
-            <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-[#14181F]">
+            <p className="mt-1 sm:mt-2 text-xl sm:text-2xl font-semibold tracking-tight tabular-nums text-[#14181F]">
               {matrix.summary.grandTotal.toLocaleString()}
             </p>
-            <p className="mt-1 text-xs text-[#68707D] tabular-nums">
-              Avg {matrix.summary.avgPerDay.toLocaleString()} / day across {matrix.summary.totalDays} days
+            <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-[#68707D] tabular-nums truncate">
+              Avg {matrix.summary.avgPerDay.toLocaleString()}/d · {matrix.summary.totalDays} days
             </p>
           </div>
 
-          <div className="rounded-xl border border-black/[0.08] bg-white p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#525866] truncate" title={activeProject.form1.name}>
-                {activeProject.form1.name || 'Form 1'}
+          <div className="rounded-xl border border-black/[0.08] bg-white p-3 sm:p-5">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[11px] sm:text-xs font-medium text-[#525866] truncate" title={activeProject.form1.name}>
+                <span className="sm:hidden">{activeProject.form1.name.split(' - ').pop() || 'Form 1'}</span>
+                <span className="hidden sm:inline">{activeProject.form1.name || 'Form 1'}</span>
               </span>
               <span className="h-2 w-2 shrink-0 rounded-full bg-[#0A5B8D]" />
             </div>
-            <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-[#0A5B8D]">
+            <p className="mt-1 sm:mt-2 text-xl sm:text-2xl font-semibold tracking-tight tabular-nums text-[#0A5B8D]">
               {matrix.summary.totalForm1.toLocaleString()}
             </p>
-            <p className="mt-1 text-xs text-[#68707D] tabular-nums">
+            <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-[#68707D] tabular-nums">
               {matrix.summary.grandTotal > 0
                 ? `${Math.round((matrix.summary.totalForm1 / matrix.summary.grandTotal) * 100)}% of total`
                 : '0% of total'}
@@ -664,17 +736,18 @@ export default function App() {
           </div>
 
           {hasForm2 && (
-            <div className="rounded-xl border border-black/[0.08] bg-white p-5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#525866] truncate" title={activeProject.form2.name}>
-                  {activeProject.form2.name || 'Form 2'}
+            <div className="rounded-xl border border-black/[0.08] bg-white p-3 sm:p-5">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="text-[11px] sm:text-xs font-medium text-[#525866] truncate" title={activeProject.form2.name}>
+                  <span className="sm:hidden">{activeProject.form2.name.split(' - ').pop() || 'Form 2'}</span>
+                  <span className="hidden sm:inline">{activeProject.form2.name || 'Form 2'}</span>
                 </span>
                 <span className="h-2 w-2 shrink-0 rounded-full bg-[#0B6B2E]" />
               </div>
-              <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-[#0B6B2E]">
+              <p className="mt-1 sm:mt-2 text-xl sm:text-2xl font-semibold tracking-tight tabular-nums text-[#0B6B2E]">
                 {matrix.summary.totalForm2.toLocaleString()}
               </p>
-              <p className="mt-1 text-xs text-[#68707D] tabular-nums">
+              <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-[#68707D] tabular-nums">
                 {matrix.summary.grandTotal > 0
                   ? `${Math.round((matrix.summary.totalForm2 / matrix.summary.grandTotal) * 100)}% of total`
                   : '0% of total'}
@@ -682,12 +755,12 @@ export default function App() {
             </div>
           )}
 
-          <div className="rounded-xl border border-black/[0.08] bg-white p-5">
-            <span className="text-xs font-medium text-[#525866]">Active surveyors</span>
-            <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-[#14181F]">
+          <div className="rounded-xl border border-black/[0.08] bg-white p-3 sm:p-5">
+            <span className="text-[11px] sm:text-xs font-medium text-[#525866] block truncate">Active surveyors</span>
+            <p className="mt-1 sm:mt-2 text-xl sm:text-2xl font-semibold tracking-tight tabular-nums text-[#14181F]">
               {matrix.summary.activeSurveyors.toLocaleString()}
             </p>
-            <p className="mt-1 text-xs text-[#68707D]">
+            <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-[#68707D] truncate">
               {activeCache.lastSyncedAt
                 ? `Synced ${new Date(activeCache.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
                 : 'Syncing'}
@@ -696,9 +769,9 @@ export default function App() {
         </section>
 
         {/* Controls Bar */}
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.08] bg-white p-3">
+        <section className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-3 rounded-xl border border-black/[0.08] bg-white p-2.5 sm:p-3">
           {hasForm2 ? (
-            <div className="inline-flex rounded-lg bg-[#F1F3F5] p-1">
+            <div className="grid grid-cols-2 sm:inline-flex rounded-lg bg-[#F1F3F5] p-1 w-full sm:w-auto gap-0.5 sm:gap-0">
               {[
                 { id: 'split', label: 'Split (F1 / F2)' },
                 { id: 'combined', label: 'Combined' },
@@ -709,7 +782,7 @@ export default function App() {
                   key={tab.id}
                   type="button"
                   onClick={() => setViewMode(tab.id)}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors truncate ${
                     viewMode === tab.id
                       ? 'bg-white text-[#14181F] border border-black/[0.06]'
                       : 'text-[#525866] hover:text-[#14181F]'
@@ -720,49 +793,51 @@ export default function App() {
               ))}
             </div>
           ) : (
-            <div className="inline-flex items-center gap-2 text-xs font-medium text-[#14181F]">
-              <span className="h-2 w-2 rounded-full bg-[#0A5B8D]" />
-              <span>{activeProject.form1.name}</span>
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-[#14181F] min-w-0">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-[#0A5B8D]" />
+              <span className="truncate">{activeProject.form1.name}</span>
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={selectedState}
-              onChange={(e) => handleStateChange(e.target.value)}
-              aria-label="Filter by State"
-              className="rounded-lg border border-black/10 bg-[#F8F9FA] px-3 py-1.5 text-xs font-medium text-[#14181F] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
-            >
-              <option value="">All states</option>
-              {locationOptions.states.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2">
+              <select
+                value={selectedState}
+                onChange={(e) => handleStateChange(e.target.value)}
+                aria-label="Filter by State"
+                className="min-w-0 w-full sm:w-auto rounded-lg border border-black/10 bg-[#F8F9FA] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#14181F] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
+              >
+                <option value="">All states</option>
+                {locationOptions.states.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
 
-            <select
-              value={selectedDistrict}
-              onChange={(e) => setSelectedDistrict(e.target.value)}
-              aria-label="Filter by District"
-              className="rounded-lg border border-black/10 bg-[#F8F9FA] px-3 py-1.5 text-xs font-medium text-[#14181F] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
-            >
-              <option value="">All districts</option>
-              {locationOptions.districts.map((dist) => (
-                <option key={dist} value={dist}>
-                  {dist}
-                </option>
-              ))}
-            </select>
+              <select
+                value={selectedDistrict}
+                onChange={(e) => setSelectedDistrict(e.target.value)}
+                aria-label="Filter by District"
+                className="min-w-0 w-full sm:w-auto rounded-lg border border-black/10 bg-[#F8F9FA] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#14181F] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
+              >
+                <option value="">All districts</option>
+                {locationOptions.districts.map((dist) => (
+                  <option key={dist} value={dist}>
+                    {dist}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-            <div className="relative">
+            <div className="relative w-full sm:w-40">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#68707D]" strokeWidth={1.5} />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search surveyor"
-                className="w-40 rounded-lg border border-black/10 bg-[#F8F9FA] pl-8 pr-7 py-1.5 text-xs text-[#14181F] placeholder:text-[#68707D] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
+                className="w-full rounded-lg border border-black/10 bg-[#F8F9FA] pl-8 pr-7 py-1.5 text-xs text-[#14181F] placeholder:text-[#68707D] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
               />
               {searchQuery && (
                 <button
@@ -775,22 +850,22 @@ export default function App() {
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 rounded-lg border border-black/10 bg-[#F8F9FA] px-2.5 py-1">
-              <Calendar className="h-3.5 w-3.5 text-[#68707D]" strokeWidth={1.5} />
+            <div className="flex items-center gap-1.5 rounded-lg border border-black/10 bg-[#F8F9FA] px-2 sm:px-2.5 py-1.5 sm:py-1 w-full sm:w-auto">
+              <Calendar className="h-3.5 w-3.5 shrink-0 text-[#68707D]" strokeWidth={1.5} />
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
                 aria-label="Start date"
-                className="bg-transparent text-xs text-[#14181F] focus:outline-none"
+                className="min-w-0 flex-1 sm:flex-none bg-transparent text-xs text-[#14181F] focus:outline-none"
               />
-              <span className="text-xs text-[#9AA5B1]">→</span>
+              <span className="text-xs text-[#9AA5B1] shrink-0">→</span>
               <input
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
                 aria-label="End date"
-                className="bg-transparent text-xs text-[#14181F] focus:outline-none"
+                className="min-w-0 flex-1 sm:flex-none bg-transparent text-xs text-[#14181F] focus:outline-none"
               />
             </div>
 
@@ -812,40 +887,42 @@ export default function App() {
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setDateOrder((o) => (o === 'desc' ? 'asc' : 'desc'))}
-              title="Toggle date column order"
-              className="inline-flex items-center gap-1 rounded-lg border border-black/10 bg-white px-2.5 py-1.5 text-xs font-medium text-[#525866] hover:bg-[#F1F3F5] hover:text-[#14181F] transition-colors"
-            >
-              <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-              {dateOrder === 'desc' ? 'Newest first' : 'Oldest first'}
-            </button>
-
-            {hasActiveFilters && (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={clearAllFilters}
-                className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 transition-colors"
+                onClick={() => setDateOrder((o) => (o === 'desc' ? 'asc' : 'desc'))}
+                title="Toggle date column order"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 rounded-lg border border-black/10 bg-white px-2.5 py-1.5 text-xs font-medium text-[#525866] hover:bg-[#F1F3F5] hover:text-[#14181F] transition-colors"
               >
-                <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-                Clear
+                <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                {dateOrder === 'desc' ? 'Newest first' : 'Oldest first'}
               </button>
-            )}
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 transition-colors"
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
         </section>
 
         {/* Legend + Case-Insensitive Toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#525866]">
-          <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] sm:text-xs text-[#525866]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#0A5B8D]" />
+              <span className="h-2 w-2 shrink-0 rounded-full bg-[#0A5B8D]" />
               <strong className="font-medium text-[#14181F]">Form 1:</strong> {activeProject.form1.name}
             </span>
             {hasForm2 && (
               <>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-[#0B6B2E]" />
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#0B6B2E]" />
                   <strong className="font-medium text-[#14181F]">Form 2:</strong> {activeProject.form2.name}
                 </span>
                 {viewMode === 'split' && (
