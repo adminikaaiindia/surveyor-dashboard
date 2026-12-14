@@ -65,6 +65,9 @@ export function buildVillageComparison({
       unmatched: [],
       groups: [],
       districts: [],
+      entityLabel: 'Village',
+      entityPlural: 'Villages',
+      showContacts: projectId === 'akrsp',
       summary: {
         totalTarget: 0,
         totalCollected: 0,
@@ -247,6 +250,7 @@ export function buildVillageComparison({
   const districts = Array.from(new Set(enriched.map((r) => r.district).filter(Boolean))).sort();
 
   // Apply filters
+  const showContacts = projectId === 'akrsp';
   const q = searchQuery.trim().toLowerCase();
   let filtered = enriched.filter((r) => {
     if (groupFilter !== 'all' && r[sampleDef.groupByField] !== groupFilter) return false;
@@ -256,7 +260,8 @@ export function buildVillageComparison({
       if (statusFilter !== 'done' && r.status !== statusFilter) return false;
     }
     if (q) {
-      const hay = `${r.name} ${r.district || ''} ${r.block || ''} ${r.cluster || ''} ${r.state || ''} ${contactSearchText(r.pashuSakhi)} ${contactSearchText(r.crp)} ${contactSearchText(r.pi)}`.toLowerCase();
+      const contactText = showContacts ? `${contactSearchText(r.pashuSakhi)} ${contactSearchText(r.crp)} ${contactSearchText(r.pi)}` : '';
+      const hay = `${r.name} ${r.district || ''} ${r.block || ''} ${r.cluster || ''} ${r.state || ''} ${contactText}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -303,6 +308,7 @@ export function buildVillageComparison({
     groupByField: sampleDef.groupByField,
     entityLabel: sampleDef.entityLabel || 'Village',
     entityPlural: sampleDef.entityPlural || 'Villages',
+    showContacts,
     summary: {
       totalTarget,
       totalForm1,
@@ -332,17 +338,15 @@ export function exportVillageCsv({ comparison, projectLabel, hasForm2, form1Name
     return s;
   };
 
+  const includeContacts = Boolean(comparison.showContacts);
   const headers = [
-    'Village',
+    comparison.entityLabel || 'Village',
     comparison.groupByField === 'state' ? 'State' : 'Type',
     'District',
     'Block',
-    'Pashu Sakhi',
-    'Pashu Sakhi Phone',
-    'CRP',
-    'CRP Phone',
-    'Programme Integrator (PI)',
-    'PI Phone',
+    ...(includeContacts
+      ? ['Pashu Sakhi', 'Pashu Sakhi Phone', 'CRP', 'CRP Phone', 'Programme Integrator (PI)', 'PI Phone']
+      : []),
     'Target Sample',
     ...(hasForm2 ? [form1Name, form2Name] : []),
     'Collected',
@@ -365,12 +369,16 @@ export function exportVillageCsv({ comparison, projectLabel, hasForm2, form1Name
       comparison.groupByField === 'state' ? r.state || '' : r.type || '',
       r.district || '',
       r.block || '',
-      psList.map((c) => c.name).filter(Boolean).join('; '),
-      psList.map((c) => c.phone).filter(Boolean).join('; '),
-      crpList.map((c) => c.name).filter(Boolean).join('; '),
-      crpList.map((c) => c.phone).filter(Boolean).join('; '),
-      piList.map((c) => c.name).filter(Boolean).join('; '),
-      piList.map((c) => c.phone).filter(Boolean).join('; '),
+      ...(includeContacts
+        ? [
+            psList.map((c) => c.name).filter(Boolean).join('; '),
+            psList.map((c) => c.phone).filter(Boolean).join('; '),
+            crpList.map((c) => c.name).filter(Boolean).join('; '),
+            crpList.map((c) => c.phone).filter(Boolean).join('; '),
+            piList.map((c) => c.name).filter(Boolean).join('; '),
+            piList.map((c) => c.phone).filter(Boolean).join('; '),
+          ]
+        : []),
       r.target,
       ...(hasForm2 ? [r.form1, r.form2] : []),
       r.collected,

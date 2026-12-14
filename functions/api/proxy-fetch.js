@@ -1,6 +1,7 @@
 import {
   buildHeaders,
   normalizeUrl,
+  applyKoboQueryParams,
   extractRecords,
   collectFieldKeys,
   jsonResponse,
@@ -21,10 +22,12 @@ export async function onRequestPost(context) {
       dataPath = '',
       paginate = true,
       maxPages = 25,
+      fields = null,
+      limit = 5000,
       forceRefresh = false,
     } = body || {};
 
-    let nextUrl = normalizeUrl(url, preset);
+    let nextUrl = applyKoboQueryParams(normalizeUrl(url, preset), { fields, limit });
     const hasCustomAuth = Boolean(token || username || password || customHeaderValue);
     const canCache = !hasCustomAuth && typeof caches !== 'undefined' && caches?.default;
     const cacheKeyUrl = canCache

@@ -114,9 +114,20 @@ export default function VillageTracker({
   onSort,
 }) {
   const [expandedId, setExpandedId] = useState(null);
-  const { rows, unmatched, groups, districts, groupByField, entityLabel = 'Village', entityPlural = 'Villages', summary } = comparison;
+  const {
+    rows,
+    unmatched,
+    groups,
+    districts,
+    groupByField,
+    entityLabel = 'Village',
+    entityPlural = 'Villages',
+    showContacts = false,
+    summary,
+  } = comparison;
   const entityLabelLower = entityLabel.toLowerCase();
   const entityPluralLower = entityPlural.toLowerCase();
+  const colCount = 7 + (showContacts ? 3 : 0) + (hasForm2 ? 2 : 0);
 
   const toggleExpand = (id) => {
     setExpandedId((prev) => (prev === id ? null : id));
@@ -223,7 +234,7 @@ export default function VillageTracker({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchQueryChange(e.target.value)}
-              placeholder={`Search ${entityLabelLower}, block, or contact`}
+              placeholder={showContacts ? `Search ${entityLabelLower}, block, or contact` : `Search ${entityLabelLower} or block`}
               className="w-full rounded-lg border border-black/10 bg-[#F8F9FA] pl-8 pr-7 py-1.5 text-xs text-[#14181F] placeholder:text-[#68707D] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
             />
             {searchQuery && (
@@ -323,11 +334,13 @@ export default function VillageTracker({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {rows.map((row) => {
               const isExpanded = expandedId === row.id;
-              const hasContacts = Boolean(
-                (Array.isArray(row.pashuSakhi) ? row.pashuSakhi.length > 0 : row.pashuSakhi) ||
-                  (Array.isArray(row.crp) ? row.crp.length > 0 : row.crp) ||
-                  (Array.isArray(row.pi) ? row.pi.length > 0 : row.pi?.name)
-              );
+              const hasContacts =
+                showContacts &&
+                Boolean(
+                  (Array.isArray(row.pashuSakhi) ? row.pashuSakhi.length > 0 : row.pashuSakhi) ||
+                    (Array.isArray(row.crp) ? row.crp.length > 0 : row.crp) ||
+                    (Array.isArray(row.pi) ? row.pi.length > 0 : row.pi?.name)
+                );
               const canExpand = row.surveyorList.length > 0 || hasContacts;
               const barColor =
                 row.status === 'over_target'
@@ -444,7 +457,7 @@ export default function VillageTracker({
 
                       {canExpand && (
                         <span className="inline-flex items-center gap-1 font-medium text-[#0A5B8D] shrink-0">
-                          {isExpanded ? 'Hide details' : 'Contacts & surveyors'}
+                          {isExpanded ? 'Hide details' : showContacts ? 'Contacts & surveyors' : 'Surveyors'}
                           {isExpanded ? (
                             <ChevronDown className="h-3.5 w-3.5" />
                           ) : (
@@ -546,35 +559,39 @@ export default function VillageTracker({
                   </div>
                 </th>
 
-                <th
-                  onClick={() => onSort('pashuSakhi')}
-                  className="min-w-[140px] cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-xs font-medium text-[#525866] hover:text-[#14181F] transition-colors"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>Pashu Sakhi</span>
-                    <SortIcon active={sortBy === 'pashuSakhi'} dir={sortDir} />
-                  </div>
-                </th>
+                {showContacts && (
+                  <>
+                    <th
+                      onClick={() => onSort('pashuSakhi')}
+                      className="min-w-[140px] cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-xs font-medium text-[#525866] hover:text-[#14181F] transition-colors"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span>Pashu Sakhi</span>
+                        <SortIcon active={sortBy === 'pashuSakhi'} dir={sortDir} />
+                      </div>
+                    </th>
 
-                <th
-                  onClick={() => onSort('crp')}
-                  className="min-w-[140px] cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-xs font-medium text-[#525866] hover:text-[#14181F] transition-colors"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>CRP</span>
-                    <SortIcon active={sortBy === 'crp'} dir={sortDir} />
-                  </div>
-                </th>
+                    <th
+                      onClick={() => onSort('crp')}
+                      className="min-w-[140px] cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-xs font-medium text-[#525866] hover:text-[#14181F] transition-colors"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span>CRP</span>
+                        <SortIcon active={sortBy === 'crp'} dir={sortDir} />
+                      </div>
+                    </th>
 
-                <th
-                  onClick={() => onSort('pi')}
-                  className="min-w-[140px] cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-xs font-medium text-[#525866] hover:text-[#14181F] transition-colors"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>PI</span>
-                    <SortIcon active={sortBy === 'pi'} dir={sortDir} />
-                  </div>
-                </th>
+                    <th
+                      onClick={() => onSort('pi')}
+                      className="min-w-[140px] cursor-pointer select-none border-b border-black/[0.08] px-3 py-3 text-xs font-medium text-[#525866] hover:text-[#14181F] transition-colors"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span>PI</span>
+                        <SortIcon active={sortBy === 'pi'} dir={sortDir} />
+                      </div>
+                    </th>
+                  </>
+                )}
 
                 <th
                   onClick={() => onSort('target')}
@@ -652,14 +669,14 @@ export default function VillageTracker({
             <tbody className="divide-y divide-black/[0.05]">
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={hasForm2 ? 12 : 10} className="py-16 text-center text-sm text-[#6E6E73]">
+                  <td colSpan={colCount} className="py-16 text-center text-sm text-[#6E6E73]">
                     No {entityPluralLower} match the current filters.
                   </td>
                 </tr>
               ) : (
                 rows.map((row) => {
                   const isExpanded = expandedId === row.id;
-                  const canExpand = row.surveyorList.length > 0 || Boolean(row.pi?.name);
+                  const canExpand = row.surveyorList.length > 0 || (showContacts && Boolean(row.pi?.name));
                   const barColor =
                     row.status === 'over_target'
                       ? 'bg-[#0A5B8D]'
@@ -722,17 +739,21 @@ export default function VillageTracker({
                           </div>
                         </td>
 
-                        <td className="border-b border-black/[0.05] px-3 py-3">
-                          <ContactCell value={row.pashuSakhi} />
-                        </td>
+                        {showContacts && (
+                          <>
+                            <td className="border-b border-black/[0.05] px-3 py-3">
+                              <ContactCell value={row.pashuSakhi} />
+                            </td>
 
-                        <td className="border-b border-black/[0.05] px-3 py-3">
-                          <ContactCell value={row.crp} />
-                        </td>
+                            <td className="border-b border-black/[0.05] px-3 py-3">
+                              <ContactCell value={row.crp} />
+                            </td>
 
-                        <td className="border-b border-black/[0.05] px-3 py-3">
-                          <ContactCell value={row.pi} />
-                        </td>
+                            <td className="border-b border-black/[0.05] px-3 py-3">
+                              <ContactCell value={row.pi} />
+                            </td>
+                          </>
+                        )}
 
                         <td className="border-b border-black/[0.05] px-3 py-3 text-right tabular-nums text-xs font-semibold text-[#6E6E73]">
                           {row.target > 0 ? row.target.toLocaleString() : '—'}
@@ -787,9 +808,9 @@ export default function VillageTracker({
                       {/* Expanded Surveyor & PI Breakdown for this Village */}
                       {isExpanded && (
                         <tr className="bg-[#F8F9FA]">
-                          <td colSpan={hasForm2 ? 12 : 10} className="border-b border-black/[0.06] px-10 py-3">
+                          <td colSpan={colCount} className="border-b border-black/[0.06] px-10 py-3">
                             <div className="flex flex-wrap items-center gap-2">
-                              {row.pi?.name && (
+                              {showContacts && row.pi?.name && (
                                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#0A5B8D]/20 bg-[#0A5B8D]/5 px-2.5 py-1 text-xs mr-2">
                                   <span className="font-medium text-[#0A5B8D]">PI:</span>
                                   <span className="font-medium text-[#14181F]">{row.pi.name}</span>
@@ -839,9 +860,13 @@ export default function VillageTracker({
                   Totals ({rows.length} {entityPluralLower})
                 </td>
                 <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />
-                <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />
-                <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />
-                <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />
+                {showContacts && (
+                  <>
+                    <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />
+                    <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />
+                    <td className="border-t border-black/[0.08] px-3 py-3 text-xs text-[#525866]" />
+                  </>
+                )}
                 <td className="border-t border-black/[0.08] px-3 py-3 text-right tabular-nums text-xs font-semibold text-[#14181F]">
                   {summary.totalTarget.toLocaleString()}
                 </td>

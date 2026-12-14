@@ -57,6 +57,28 @@ export function normalizeUrl(rawUrl, preset) {
   return parsed.toString();
 }
 
+export function applyKoboQueryParams(urlString, { fields = null, limit = null } = {}) {
+  const parsed = new URL(urlString);
+  const isKoboData =
+    (parsed.hostname.includes('kobotoolbox.org') || parsed.hostname.includes('kobo')) &&
+    /\/api\/v2\/assets\/[^/]+\/data\/?$/i.test(parsed.pathname);
+
+  if (!isKoboData) return urlString;
+
+  if (limit && !parsed.searchParams.has('limit')) {
+    parsed.searchParams.set('limit', String(limit));
+  }
+
+  if (Array.isArray(fields) && fields.length > 0 && !parsed.searchParams.has('fields')) {
+    const cleanFields = Array.from(new Set(fields.map((f) => String(f || '').trim()).filter(Boolean)));
+    if (cleanFields.length > 0) {
+      parsed.searchParams.set('fields', JSON.stringify(cleanFields));
+    }
+  }
+
+  return parsed.toString();
+}
+
 function getByPath(obj, dotPath) {
   if (!dotPath || !dotPath.trim()) return obj;
   return dotPath

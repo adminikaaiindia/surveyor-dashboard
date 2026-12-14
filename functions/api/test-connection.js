@@ -1,6 +1,7 @@
 import {
   buildHeaders,
   normalizeUrl,
+  applyKoboQueryParams,
   extractRecords,
   collectFieldKeys,
   suggestFields,
@@ -22,7 +23,7 @@ export async function onRequestPost(context) {
       dataPath = '',
     } = body || {};
 
-    const normalizedUrl = normalizeUrl(url, preset);
+    const normalizedUrl = applyKoboQueryParams(normalizeUrl(url, preset), { limit: 25 });
     const headers = buildHeaders(
       { authType, token, username, password, customHeaderName, customHeaderValue },
       context.env?.KOBO_TOKEN || ''

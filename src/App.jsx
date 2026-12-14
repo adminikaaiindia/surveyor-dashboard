@@ -24,8 +24,10 @@ import {
   exportSubmissionsExcel,
 } from './utils/dataProcessor';
 import { buildVillageComparison, exportVillageCsv } from './utils/villageProcessor';
+import { VILLAGE_SAMPLES } from './data/villageSamples';
 
 const STORAGE_KEY = 'surveyor_dashboard_projects_v2';
+const DATA_CACHE_KEY = 'surveyor_dashboard_data_cache_v1';
 // Leave blank in client code: the backend proxy automatically uses KOBO_TOKEN from server env (.env locally / Cloudflare Pages Secret in production).
 const KOBO_TOKEN = '';
 
@@ -227,21 +229,102 @@ function loadSavedProjects() {
   }
 }
 
+function getSlimFieldsForForm(projectId, formKey, formCfg) {
+  if (!formCfg) return null;
+  const isKobo =
+    formCfg.preset === 'kobo' ||
+    String(formCfg.url || '').toLowerCase().includes('kobo');
+  if (!isKobo) return null;
+
+  const sampleDef = VILLAGE_SAMPLES[projectId];
+  const villageField =
+    formKey === 'form1' ? sampleDef?.form1VillageField : sampleDef?.form2VillageField;
+  const fields = [
+    formCfg.surveyorField,
+    formCfg.dateField,
+    formCfg.stateField,
+    formCfg.districtField,
+    villageField,
+    sampleDef?.typeField,
+  ]
+    .map((f) => (f ? String(f).trim() : ''))
+    .filter(Boolean);
+
+  return fields.length > 0 ? Array.from(new Set(fields)) : null;
+}
+
+function createEmptyProjectCache() {
+  return Object.fromEntries(
+    PROJECT_ORDER.map((pid) => [
+      pid,
+      {
+        form1Records: [],
+        form2Records: [],
+        loading: false,
+        lastSyncedAt: null,
+        form1Status: null,
+        form2Status: null,
+        hasFullRecords: false,
+      },
+    ]),
+  );
+}
+
+function loadCachedProjectData() {
+  const base = createEmptyProjectCache();
+  try {
+    const raw = localStorage.getItem(DATA_CACHE_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw);
+    for (const pid of PROJECT_ORDER) {
+      if (parsed?.[pid]) {
+        base[pid] = {
+          ...base[pid],
+          form1Records: Array.isArray(parsed[pid].form1Records) ? parsed[pid].form1Records : [],
+          form2Records: Array.isArray(parsed[pid].form2Records) ? parsed[pid].form2Records : [],
+          lastSyncedAt: parsed[pid].lastSyncedAt || null,
+          form1Status: parsed[pid].form1Status || null,
+          form2Status: parsed[pid].form2Status || null,
+          loading: false,
+          hasFullRecords: false,
+        };
+      }
+    }
+  } catch {
+    // ignore corrupt cache
+  }
+  return base;
+}
+
+function saveCachedProjectData(nextMap) {
+  try {
+    const slim = {};
+    for (const pid of PROJECT_ORDER) {
+      const entry = nextMap[pid];
+      if (!entry) continue;
+      slim[pid] = {
+        form1Records: entry.form1Records || [],
+        form2Records: entry.form2Records || [],
+        lastSyncedAt: entry.lastSyncedAt || null,
+        form1Status: entry.form1Status || null,
+        form2Status: entry.form2Status || null,
+      };
+    }
+    localStorage.setItem(DATA_CACHE_KEY, JSON.stringify(slim));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export default function App() {
   const [projects, setProjects] = useState(loadSavedProjects);
   const [activeProjectId, setActiveProjectId] = useState('akrsp');
   const [activeTab, setActiveTab] = useState('surveyor'); // 'surveyor' | 'villages'
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
 
-  // Per-project fetched data cache
-  const [projectData, setProjectData] = useState(() =>
-    Object.fromEntries(
-      PROJECT_ORDER.map((pid) => [
-        pid,
-        { form1Records: [], form2Records: [], loading: false, lastSyncedAt: null, form1Status: null, form2Status: null },
-      ]),
-    ),
-  );
+  // Per-project fetched data cache (hydrated from localStorage for instant initial render)
+  const [projectData, setProjectData] = useState(loadCachedProjectData);
 
   // View & Filter state
   const [viewMode, setViewMode] = useState('split'); // 'split' | 'combined' | 'form1' | 'form2'
@@ -267,24 +350,32 @@ export default function App() {
   const activeCache = projectData[activeProjectId];
   const hasForm2 = Boolean(activeProject.form2?.url?.trim());
 
-  const syncProject = useCallback(async (projectId, customProjectCfg, { forceRefresh = false } = {}) => {
+  const syncProject = useCallback(async (projectId, customProjectCfg, { forceRefresh = false, full = false } = {}) => {
     const cfg = customProjectCfg || projects[projectId];
-    if (!cfg) return;
+    if (!cfg) return null;
 
     setProjectData((prev) => ({
       ...prev,
       [projectId]: { ...prev[projectId], loading: true },
     }));
 
-    const fetchOne = async (formCfg) => {
+    const fetchOne = async (formKey, formCfg) => {
       if (!formCfg?.url?.trim()) {
         return { ok: true, records: [], count: 0, skipped: true };
       }
+      const fields = full ? null : getSlimFieldsForForm(projectId, formKey, formCfg);
       try {
         const res = await fetch('/api/proxy-fetch', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...formCfg, paginate: true, maxPages: 25, forceRefresh }),
+          body: JSON.stringify({
+            ...formCfg,
+            paginate: true,
+            maxPages: 25,
+            fields,
+            limit: 5000,
+            forceRefresh,
+          }),
         });
         const data = await res.json();
         if (!res.ok || !data.ok) {
@@ -300,31 +391,52 @@ export default function App() {
       }
     };
 
-    const [r1, r2] = await Promise.all([fetchOne(cfg.form1), fetchOne(cfg.form2)]);
+    const [r1, r2] = await Promise.all([
+      fetchOne('form1', cfg.form1),
+      fetchOne('form2', cfg.form2),
+    ]);
 
-    setProjectData((prev) => ({
-      ...prev,
-      [projectId]: {
-        form1Records: r1.records,
-        form2Records: r2.records,
-        loading: false,
-        lastSyncedAt: new Date().toISOString(),
-        form1Status: r1.skipped ? null : { ok: r1.ok, count: r1.count, error: r1.error },
-        form2Status: r2.skipped ? null : { ok: r2.ok, count: r2.count, error: r2.error },
-      },
-    }));
+    const nextEntry = {
+      form1Records: r1.records,
+      form2Records: r2.records,
+      loading: false,
+      lastSyncedAt: new Date().toISOString(),
+      form1Status: r1.skipped ? null : { ok: r1.ok, count: r1.count, error: r1.error },
+      form2Status: r2.skipped ? null : { ok: r2.ok, count: r2.count, error: r2.error },
+      hasFullRecords: full,
+    };
+
+    setProjectData((prev) => {
+      const prevEntry = prev[projectId] || {};
+      const safeEntry = full
+        ? {
+            ...nextEntry,
+            form1Records: r1.ok ? r1.records : (prevEntry.form1Records || []),
+            form2Records: r2.ok ? r2.records : (prevEntry.form2Records || []),
+            hasFullRecords: r1.ok && r2.ok,
+          }
+        : nextEntry;
+      const updated = {
+        ...prev,
+        [projectId]: safeEntry,
+      };
+      if (!full && (r1.ok || r2.ok)) {
+        saveCachedProjectData(updated);
+      }
+      return updated;
+    });
+
+    return nextEntry;
   }, [projects]);
 
-  // Initial sync: load active project first so KoboToolbox isn't throttled by 4 parallel fetches,
-  // then warm remaining projects sequentially in the background.
+  // Initial sync: load active project first (~0.5s with slim fields), then warm all remaining projects in parallel.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       await syncProject(activeProjectId, projects[activeProjectId]);
-      for (const pid of PROJECT_ORDER) {
-        if (cancelled || pid === activeProjectId) continue;
-        await syncProject(pid, projects[pid]);
-      }
+      if (cancelled) return;
+      const others = PROJECT_ORDER.filter((pid) => pid !== activeProjectId);
+      await Promise.all(others.map((pid) => syncProject(pid, projects[pid])));
     })();
     return () => {
       cancelled = true;
@@ -542,7 +654,7 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 if (activeTab === 'villages') {
                   exportVillageCsv({
                     comparison: villageComparison,
@@ -552,9 +664,23 @@ export default function App() {
                     form2Name: activeProject.form2.name || 'Form 2',
                   });
                 } else {
+                  let form1Records = activeCache.form1Records;
+                  let form2Records = activeCache.form2Records;
+                  if (!activeCache.hasFullRecords) {
+                    setExportingExcel(true);
+                    try {
+                      const fullEntry = await syncProject(activeProjectId, activeProject, { full: true });
+                      if (fullEntry) {
+                        form1Records = fullEntry.form1Records;
+                        form2Records = fullEntry.form2Records;
+                      }
+                    } finally {
+                      setExportingExcel(false);
+                    }
+                  }
                   exportSubmissionsExcel({
-                    form1Records: activeCache.form1Records,
-                    form2Records: activeCache.form2Records,
+                    form1Records,
+                    form2Records,
                     form1Config: activeProject.form1,
                     form2Config: activeProject.form2,
                     hasForm2,
@@ -570,7 +696,10 @@ export default function App() {
                   });
                 }
               }}
-              disabled={activeTab === 'surveyor' ? matrix.rows.length === 0 : villageComparison.rows.length === 0}
+              disabled={
+                exportingExcel ||
+                (activeTab === 'surveyor' ? matrix.rows.length === 0 : villageComparison.rows.length === 0)
+              }
               title={
                 activeTab === 'villages'
                   ? 'Export village sample status to CSV'
@@ -580,9 +709,11 @@ export default function App() {
               }
               className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-lg border border-black/10 bg-white px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium text-[#14181F] hover:bg-[#F1F3F5] disabled:opacity-50 transition-colors"
             >
-              <Download className="h-3.5 w-3.5 shrink-0 text-[#0B6B2E]" strokeWidth={1.5} />
-              <span className="sm:hidden">Export</span>
-              <span className="hidden sm:inline">{activeTab === 'villages' ? 'Export CSV' : 'Export Excel'}</span>
+              <Download className={`h-3.5 w-3.5 shrink-0 ${exportingExcel ? 'animate-pulse text-[#0A5B8D]' : 'text-[#0B6B2E]'}`} strokeWidth={1.5} />
+              <span className="sm:hidden">{exportingExcel ? 'Exporting' : 'Export'}</span>
+              <span className="hidden sm:inline">
+                {activeTab === 'villages' ? 'Export CSV' : exportingExcel ? 'Exporting...' : 'Export Excel'}
+              </span>
             </button>
 
             <button

@@ -3,6 +3,7 @@ import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
+import { applyKoboQueryParams } from '../functions/api/_helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -220,7 +221,7 @@ app.post('/api/test-connection', async (req, res) => {
       dataPath = '',
     } = req.body || {};
 
-    const normalizedUrl = normalizeUrl(url, preset);
+    const normalizedUrl = applyKoboQueryParams(normalizeUrl(url, preset), { limit: 25 });
     const headers = buildHeaders({
       authType,
       token,
@@ -304,9 +305,11 @@ app.post('/api/proxy-fetch', async (req, res) => {
       dataPath = '',
       paginate = true,
       maxPages = 25,
+      fields = null,
+      limit = 5000,
     } = req.body || {};
 
-    let nextUrl = normalizeUrl(url, preset);
+    let nextUrl = applyKoboQueryParams(normalizeUrl(url, preset), { fields, limit });
     const headers = buildHeaders({
       authType,
       token,
