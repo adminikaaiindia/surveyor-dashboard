@@ -94,6 +94,11 @@ export function buildVillageComparison({
       form1: 0,
       form2: 0,
       collected: 0,
+      boys10_14: 0,
+      boys15_18: 0,
+      girls10_14: 0,
+      girls15_18: 0,
+      otherGender: 0,
       surveyors: {}, // surveyorName -> { form1, form2, total }
     };
     const aliases = new Set([
@@ -170,6 +175,14 @@ export function buildVillageComparison({
         if (slot === 1) entry.form1 += 1;
         else entry.form2 += 1;
         entry.collected += 1;
+        if (sampleDef.showGenderAgeQuotas && sampleDef.genderField) {
+          const gVal = String(getFieldValue(rec, sampleDef.genderField) ?? '').trim();
+          if (gVal === '2' && slot === 1) entry.boys10_14 += 1;
+          else if (gVal === '2' && slot === 2) entry.boys15_18 += 1;
+          else if (gVal === '1' && slot === 1) entry.girls10_14 += 1;
+          else if (gVal === '1' && slot === 2) entry.girls15_18 += 1;
+          else entry.otherGender += 1;
+        }
         if (!entry.surveyors[surveyor]) {
           entry.surveyors[surveyor] = { form1: 0, form2: 0, total: 0 };
         }
@@ -279,6 +292,10 @@ export function buildVillageComparison({
       if (sortBy === 'target') return (a.target - b.target) * dir;
       if (sortBy === 'form1') return (a.form1 - b.form1) * dir;
       if (sortBy === 'form2') return (a.form2 - b.form2) * dir;
+      if (sortBy === 'boys10_14') return (a.boys10_14 - b.boys10_14) * dir;
+      if (sortBy === 'boys15_18') return (a.boys15_18 - b.boys15_18) * dir;
+      if (sortBy === 'girls10_14') return (a.girls10_14 - b.girls10_14) * dir;
+      if (sortBy === 'girls15_18') return (a.girls15_18 - b.girls15_18) * dir;
       if (sortBy === 'collected') return (a.collected - b.collected) * dir;
       if (sortBy === 'remaining') return (a.remaining - b.remaining) * dir;
       if (sortBy === 'pct') return (a.pct - b.pct) * dir;
@@ -291,6 +308,14 @@ export function buildVillageComparison({
   const totalTarget = filtered.reduce((s, r) => s + r.target, 0);
   const totalForm1 = filtered.reduce((s, r) => s + r.form1, 0);
   const totalForm2 = filtered.reduce((s, r) => s + r.form2, 0);
+  const totalBoys10_14 = filtered.reduce((s, r) => s + (r.boys10_14 || 0), 0);
+  const totalBoys15_18 = filtered.reduce((s, r) => s + (r.boys15_18 || 0), 0);
+  const totalGirls10_14 = filtered.reduce((s, r) => s + (r.girls10_14 || 0), 0);
+  const totalGirls15_18 = filtered.reduce((s, r) => s + (r.girls15_18 || 0), 0);
+  const totalTargetBoys10_14 = filtered.reduce((s, r) => s + (r.targetBoys10_14 || 0), 0);
+  const totalTargetBoys15_18 = filtered.reduce((s, r) => s + (r.targetBoys15_18 || 0), 0);
+  const totalTargetGirls10_14 = filtered.reduce((s, r) => s + (r.targetGirls10_14 || 0), 0);
+  const totalTargetGirls15_18 = filtered.reduce((s, r) => s + (r.targetGirls15_18 || 0), 0);
   const matchedCollected = filtered.reduce((s, r) => s + r.collected, 0);
   const unmatchedCollected = unmatched.reduce((s, r) => s + r.collected, 0);
 
@@ -309,10 +334,19 @@ export function buildVillageComparison({
     entityLabel: sampleDef.entityLabel || 'Village',
     entityPlural: sampleDef.entityPlural || 'Villages',
     showContacts,
+    showGenderAgeQuotas: Boolean(sampleDef.showGenderAgeQuotas),
     summary: {
       totalTarget,
       totalForm1,
       totalForm2,
+      totalBoys10_14,
+      totalBoys15_18,
+      totalGirls10_14,
+      totalGirls15_18,
+      totalTargetBoys10_14,
+      totalTargetBoys15_18,
+      totalTargetGirls10_14,
+      totalTargetGirls15_18,
       matchedCollected,
       unmatchedCollected,
       totalCollected: matchedCollected + unmatchedCollected,
@@ -339,6 +373,7 @@ export function exportVillageCsv({ comparison, projectLabel, hasForm2, form1Name
   };
 
   const includeContacts = Boolean(comparison.showContacts);
+  const includeQuotas = Boolean(comparison.showGenderAgeQuotas);
   const headers = [
     comparison.entityLabel || 'Village',
     comparison.groupByField === 'state' ? 'State' : 'Type',
@@ -348,7 +383,9 @@ export function exportVillageCsv({ comparison, projectLabel, hasForm2, form1Name
       ? ['Pashu Sakhi', 'Pashu Sakhi Phone', 'CRP', 'CRP Phone', 'Programme Integrator (PI)', 'PI Phone']
       : []),
     'Target Sample',
-    ...(hasForm2 ? [form1Name, form2Name] : []),
+    ...(includeQuotas
+      ? ['Boys 10-14 (Col/Tgt)', 'Boys 15-18 (Col/Tgt)', 'Girls 10-14 (Col/Tgt)', 'Girls 15-18 (Col/Tgt)']
+      : hasForm2 ? [form1Name, form2Name] : []),
     'Collected',
     'Difference (Collected - Target)',
     'Remaining',
@@ -380,7 +417,14 @@ export function exportVillageCsv({ comparison, projectLabel, hasForm2, form1Name
           ]
         : []),
       r.target,
-      ...(hasForm2 ? [r.form1, r.form2] : []),
+      ...(includeQuotas
+        ? [
+            `${r.boys10_14 || 0}/${r.targetBoys10_14 ?? 0}`,
+            `${r.boys15_18 || 0}/${r.targetBoys15_18 ?? 0}`,
+            `${r.girls10_14 || 0}/${r.targetGirls10_14 ?? 0}`,
+            `${r.girls15_18 || 0}/${r.targetGirls15_18 ?? 0}`,
+          ]
+        : hasForm2 ? [r.form1, r.form2] : []),
       r.collected,
       r.diff,
       r.remaining,

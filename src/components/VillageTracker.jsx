@@ -112,6 +112,8 @@ export default function VillageTracker({
   sortBy,
   sortDir,
   onSort,
+  lockStateFilter = false,
+  lockDistrictFilter = false,
 }) {
   const [expandedId, setExpandedId] = useState(null);
   const {
@@ -123,11 +125,33 @@ export default function VillageTracker({
     entityLabel = 'Village',
     entityPlural = 'Villages',
     showContacts = false,
+    showGenderAgeQuotas = false,
     summary,
   } = comparison;
   const entityLabelLower = entityLabel.toLowerCase();
   const entityPluralLower = entityPlural.toLowerCase();
-  const colCount = 7 + (showContacts ? 3 : 0) + (hasForm2 ? 2 : 0);
+  const colCount = 7 + (showContacts ? 3 : 0) + (showGenderAgeQuotas ? 4 : (hasForm2 ? 2 : 0));
+
+  const renderQuotaCell = (collected, target) => {
+    const isZeroViolation = collected > 0 && target === 0;
+    const isOver = target > 0 && collected > target;
+    const isDone = target > 0 && collected === target;
+    const cls = isZeroViolation
+      ? 'text-red-700 bg-red-50/80'
+      : isOver
+        ? 'text-amber-800 bg-amber-50/80'
+        : isDone
+          ? 'text-emerald-700'
+          : collected > 0
+            ? 'text-[#14181F]'
+            : 'text-[#9AA5B1]';
+    return (
+      <td className={`border-b border-black/[0.05] px-2.5 py-3 text-right tabular-nums text-xs font-semibold ${cls}`}>
+        <span>{collected}</span>
+        <span className="font-normal text-[#86868B]"> / {target}</span>
+      </td>
+    );
+  };
 
   const toggleExpand = (id) => {
     setExpandedId((prev) => (prev === id ? null : id));
@@ -152,7 +176,7 @@ export default function VillageTracker({
               {summary.matchedCollected.toLocaleString()}
             </span>
             <span className="text-xs sm:text-sm font-normal text-[#68707D] tabular-nums">
-              of {summary.totalTarget.toLocaleString()} target households
+              of {summary.totalTarget.toLocaleString()} target {showGenderAgeQuotas ? 'students' : 'households'}
             </span>
           </div>
           <div className="mt-2.5 sm:mt-3 h-2 w-full overflow-hidden rounded-full bg-[#F1F3F5]">
@@ -199,33 +223,39 @@ export default function VillageTracker({
 
       {/* Filter Bar */}
       <section className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-3 rounded-xl border border-black/[0.08] bg-white p-2.5 sm:p-3">
-        <div className="flex flex-wrap rounded-lg bg-[#F1F3F5] p-1 w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={() => onGroupFilterChange('all')}
-            className={`flex-1 sm:flex-none rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors ${
-              groupFilter === 'all'
-                ? 'bg-white text-[#14181F] border border-black/[0.06]'
-                : 'text-[#525866] hover:text-[#14181F]'
-            }`}
-          >
-            All {groupByField === 'state' ? 'states' : entityPluralLower}
-          </button>
-          {groups.map((g) => (
+        {!(lockStateFilter && groupByField === 'state') ? (
+          <div className="flex flex-wrap rounded-lg bg-[#F1F3F5] p-1 w-full sm:w-auto">
             <button
-              key={g}
               type="button"
-              onClick={() => onGroupFilterChange(g)}
+              onClick={() => onGroupFilterChange('all')}
               className={`flex-1 sm:flex-none rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors ${
-                groupFilter === g
+                groupFilter === 'all'
                   ? 'bg-white text-[#14181F] border border-black/[0.06]'
                   : 'text-[#525866] hover:text-[#14181F]'
               }`}
             >
-              {g}
+              All {groupByField === 'state' ? 'states' : entityPluralLower}
             </button>
-          ))}
-        </div>
+            {groups.map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => onGroupFilterChange(g)}
+                className={`flex-1 sm:flex-none rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-medium transition-colors ${
+                  groupFilter === g
+                    ? 'bg-white text-[#14181F] border border-black/[0.06]'
+                    : 'text-[#525866] hover:text-[#14181F]'
+                }`}
+              >
+                {g}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="text-xs font-medium text-[#525866]">
+            State: <strong className="text-[#14181F]">{groupFilter}</strong>
+          </div>
+        )}
 
         <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
           <div className="relative w-full sm:w-52">
@@ -249,18 +279,20 @@ export default function VillageTracker({
           </div>
 
           <div className="grid grid-cols-2 sm:flex items-center gap-2">
-            <select
-              value={districtFilter}
-              onChange={(e) => onDistrictFilterChange(e.target.value)}
-              className="min-w-0 w-full sm:w-auto rounded-lg border border-black/10 bg-[#F8F9FA] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#14181F] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
-            >
-              <option value="all">All districts</option>
-              {districts.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
+            {!lockDistrictFilter && (
+              <select
+                value={districtFilter}
+                onChange={(e) => onDistrictFilterChange(e.target.value)}
+                className="min-w-0 w-full sm:w-auto rounded-lg border border-black/10 bg-[#F8F9FA] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[#14181F] focus:border-[#0A5B8D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0A5B8D]/20"
+              >
+                <option value="all">All districts</option>
+                {districts.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            )}
 
             <select
               value={statusFilter}
@@ -438,9 +470,29 @@ export default function VillageTracker({
                       </div>
                     </div>
 
-                    {/* Form 1 / Form 2 split + Expand hint */}
+                    {/* Gender/Age Quotas or Form 1 / Form 2 split + Expand hint */}
+                    {showGenderAgeQuotas && (
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px] tabular-nums">
+                        <div className="flex items-center justify-between rounded-md bg-blue-50/70 px-2 py-1">
+                          <span className="font-medium text-blue-800">Boys 10–14</span>
+                          {renderQuotaCell(row.boys10_14, row.targetBoys10_14)}
+                        </div>
+                        <div className="flex items-center justify-between rounded-md bg-sky-50/70 px-2 py-1">
+                          <span className="font-medium text-sky-800">Boys 15–18</span>
+                          {renderQuotaCell(row.boys15_18, row.targetBoys15_18)}
+                        </div>
+                        <div className="flex items-center justify-between rounded-md bg-pink-50/70 px-2 py-1">
+                          <span className="font-medium text-pink-800">Girls 10–14</span>
+                          {renderQuotaCell(row.girls10_14, row.targetGirls10_14)}
+                        </div>
+                        <div className="flex items-center justify-between rounded-md bg-rose-50/70 px-2 py-1">
+                          <span className="font-medium text-rose-800">Girls 15–18</span>
+                          {renderQuotaCell(row.girls15_18, row.targetGirls15_18)}
+                        </div>
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
-                      {hasForm2 ? (
+                      {!showGenderAgeQuotas && hasForm2 ? (
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums font-medium">
                           <span className="inline-flex items-center gap-1 text-[#0A5B8D] whitespace-nowrap">
                             <span className="h-1.5 w-1.5 rounded-full bg-[#0A5B8D]" />
@@ -603,7 +655,50 @@ export default function VillageTracker({
                   </div>
                 </th>
 
-                {hasForm2 && (
+                {showGenderAgeQuotas ? (
+                  <>
+                    <th
+                      onClick={() => onSort('boys10_14')}
+                      title="Boys 10–14 (Collected / Target)"
+                      className="cursor-pointer select-none border-b border-black/[0.08] px-2.5 py-3 text-right text-xs font-medium text-[#0A5B8D]"
+                    >
+                      <div className="flex items-center justify-end gap-1">
+                        <span>Boys 10–14</span>
+                        <SortIcon active={sortBy === 'boys10_14'} dir={sortDir} />
+                      </div>
+                    </th>
+                    <th
+                      onClick={() => onSort('boys15_18')}
+                      title="Boys 15–18 (Collected / Target)"
+                      className="cursor-pointer select-none border-b border-black/[0.08] px-2.5 py-3 text-right text-xs font-medium text-[#0A5B8D]"
+                    >
+                      <div className="flex items-center justify-end gap-1">
+                        <span>Boys 15–18</span>
+                        <SortIcon active={sortBy === 'boys15_18'} dir={sortDir} />
+                      </div>
+                    </th>
+                    <th
+                      onClick={() => onSort('girls10_14')}
+                      title="Girls 10–14 (Collected / Target)"
+                      className="cursor-pointer select-none border-b border-black/[0.08] px-2.5 py-3 text-right text-xs font-medium text-[#0B6B2E]"
+                    >
+                      <div className="flex items-center justify-end gap-1">
+                        <span>Girls 10–14</span>
+                        <SortIcon active={sortBy === 'girls10_14'} dir={sortDir} />
+                      </div>
+                    </th>
+                    <th
+                      onClick={() => onSort('girls15_18')}
+                      title="Girls 15–18 (Collected / Target)"
+                      className="cursor-pointer select-none border-b border-black/[0.08] px-2.5 py-3 text-right text-xs font-medium text-[#0B6B2E]"
+                    >
+                      <div className="flex items-center justify-end gap-1">
+                        <span>Girls 15–18</span>
+                        <SortIcon active={sortBy === 'girls15_18'} dir={sortDir} />
+                      </div>
+                    </th>
+                  </>
+                ) : hasForm2 && (
                   <>
                     <th
                       onClick={() => onSort('form1')}
@@ -759,7 +854,14 @@ export default function VillageTracker({
                           {row.target > 0 ? row.target.toLocaleString() : '—'}
                         </td>
 
-                        {hasForm2 && (
+                        {showGenderAgeQuotas ? (
+                          <>
+                            {renderQuotaCell(row.boys10_14 || 0, row.targetBoys10_14 ?? 0)}
+                            {renderQuotaCell(row.boys15_18 || 0, row.targetBoys15_18 ?? 0)}
+                            {renderQuotaCell(row.girls10_14 || 0, row.targetGirls10_14 ?? 0)}
+                            {renderQuotaCell(row.girls15_18 || 0, row.targetGirls15_18 ?? 0)}
+                          </>
+                        ) : hasForm2 && (
                           <>
                             <td className="border-b border-black/[0.05] px-3 py-3 text-right tabular-nums text-xs font-semibold text-blue-700">
                               {row.form1 > 0 ? row.form1.toLocaleString() : <span className="text-[#D2D2D7]">0</span>}
@@ -870,7 +972,22 @@ export default function VillageTracker({
                 <td className="border-t border-black/[0.08] px-3 py-3 text-right tabular-nums text-xs font-semibold text-[#14181F]">
                   {summary.totalTarget.toLocaleString()}
                 </td>
-                {hasForm2 && (
+                {showGenderAgeQuotas ? (
+                  <>
+                    <td className="border-t border-black/[0.08] px-2.5 py-3 text-right tabular-nums text-xs font-semibold text-[#0A5B8D]">
+                      {summary.totalBoys10_14} <span className="font-normal text-[#68707D]">/ {summary.totalTargetBoys10_14}</span>
+                    </td>
+                    <td className="border-t border-black/[0.08] px-2.5 py-3 text-right tabular-nums text-xs font-semibold text-[#0A5B8D]">
+                      {summary.totalBoys15_18} <span className="font-normal text-[#68707D]">/ {summary.totalTargetBoys15_18}</span>
+                    </td>
+                    <td className="border-t border-black/[0.08] px-2.5 py-3 text-right tabular-nums text-xs font-semibold text-[#0B6B2E]">
+                      {summary.totalGirls10_14} <span className="font-normal text-[#68707D]">/ {summary.totalTargetGirls10_14}</span>
+                    </td>
+                    <td className="border-t border-black/[0.08] px-2.5 py-3 text-right tabular-nums text-xs font-semibold text-[#0B6B2E]">
+                      {summary.totalGirls15_18} <span className="font-normal text-[#68707D]">/ {summary.totalTargetGirls15_18}</span>
+                    </td>
+                  </>
+                ) : hasForm2 && (
                   <>
                     <td className="border-t border-black/[0.08] px-3 py-3 text-right tabular-nums text-xs font-semibold text-[#0A5B8D]">
                       {summary.totalForm1.toLocaleString()}

@@ -2,12 +2,24 @@
  * Shared Kobo / ODK / REST proxy helpers for Cloudflare Pages Functions
  */
 
+export function isKoboHost(urlString) {
+  try {
+    const host = new URL(urlString).hostname.toLowerCase();
+    return host === 'kobotoolbox.org' || host.endsWith('.kobotoolbox.org');
+  } catch {
+    return false;
+  }
+}
+
 export function buildHeaders(
   { authType, token, username, password, customHeaderName, customHeaderValue },
-  envToken = ''
+  envToken = '',
+  targetUrl = ''
 ) {
   const headers = { Accept: 'application/json' };
-  const effectiveToken = (token && token.trim()) || (envToken && envToken.trim()) || '';
+  const allowEnvToken = !targetUrl || isKoboHost(targetUrl);
+  const effectiveToken =
+    (token && token.trim()) || (allowEnvToken && envToken && envToken.trim()) || '';
 
   if (authType === 'kobo_token' && effectiveToken) {
     const clean = effectiveToken.replace(/^Token\s+/i, '');

@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowUpDown, ArrowUp, ArrowDown, ChevronDown, ChevronUp } from 'lucide-react';
 import { formatDateHeader } from '../utils/dataProcessor';
 
 function getHeatClass(value, maxVal, palette) {
@@ -45,12 +45,21 @@ export default function MatrixTable({
   sortDir,
   onSort,
 }) {
+  const [expandedRows, setExpandedRows] = useState({});
+  const [showDailyTotals, setShowDailyTotals] = useState(false);
+
   const { dates, rows, columnTotals, summary } = matrix;
   const effectiveViewMode = hasForm2 ? viewMode : 'form1';
+  const f1Short = form1Name.split(' - ').pop() || 'Form 1';
+  const f2Short = form2Name.split(' - ').pop() || 'Form 2';
+
+  const toggleRowDates = (rowKey) => {
+    setExpandedRows((prev) => ({ ...prev, [rowKey]: !prev[rowKey] }));
+  };
 
   if (rows.length === 0 || dates.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-2xl border border-black/[0.06] bg-white py-20 px-6 text-center">
+      <div className="flex flex-col items-center justify-center rounded-2xl border border-black/[0.06] bg-white py-16 sm:py-20 px-6 text-center">
         <p className="text-base font-semibold text-[#1D1D1F]">No submissions match your current filters</p>
         <p className="mt-1.5 max-w-md text-sm text-[#6E6E73]">
           Try clearing the date range or search query, or check your Surveyor and Submission Date field mappings in Connect APIs.
@@ -66,9 +75,248 @@ export default function MatrixTable({
         ? Math.max(...rows.flatMap((r) => dates.map((d) => r.byDate[d]?.form2 || 0)), 1)
         : Math.max(summary.maxCellTotal, 1);
 
+  const activeSortOption = sortBy.startsWith('date:') ? 'grandTotal' : sortBy;
+
   return (
-    <div className="rounded-xl border border-black/[0.08] bg-white overflow-hidden">
-      <div className="matrix-scroll overflow-x-auto max-h-[68vh]">
+    <>
+      {/* Mobile Card Layout (No horizontal scroll) */}
+      <div className="md:hidden space-y-2.5">
+        {/* Mobile Sort & Totals Header */}
+        <div className="rounded-xl border border-black/[0.08] bg-white p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#14181F]">
+              Surveyors ({rows.length})
+            </span>
+            <div className="flex items-center gap-1.5">
+              <select
+                value={activeSortOption}
+                onChange={(e) => onSort(e.target.value)}
+                aria-label="Sort surveyors by"
+                className="rounded-lg border border-black/10 bg-[#F8F9FA] px-2.5 py-1 text-xs font-medium text-[#14181F] focus:border-[#0A5B8D] focus:bg-white focus:outline-none"
+              >
+                <option value="grandTotal">Sort: Total</option>
+                <option value="surveyor">Sort: Name</option>
+                {hasForm2 && <option value="form1">Sort: {f1Short}</option>}
+                {hasForm2 && <option value="form2">Sort: {f2Short}</option>}
+              </select>
+              <button
+                type="button"
+                onClick={() => onSort(sortBy)}
+                aria-label="Toggle sort direction"
+                className="inline-flex items-center justify-center rounded-lg border border-black/10 bg-[#F8F9FA] p-1.5 text-[#525866] active:bg-[#E8ECF0]"
+              >
+                <SortIcon active={true} dir={sortDir} />
+              </button>
+            </div>
+          </div>
+
+          {/* Collapsible Daily Totals Summary */}
+          <div className="rounded-lg border border-black/[0.06] bg-[#F8F9FA] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowDailyTotals((v) => !v)}
+              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-semibold text-[#14181F]">Daily totals</span>
+                <span className="rounded-md bg-[#E8ECF0] px-1.5 py-0.5 text-xs font-semibold tabular-nums text-[#14181F]">
+                  {summary.grandTotal.toLocaleString()}
+                </span>
+                {hasForm2 && (
+                  <span className="text-[11px] font-medium tabular-nums truncate">
+                    <span className="text-[#0A5B8D]">{summary.totalForm1.toLocaleString()}</span>
+                    <span className="text-[#9AA5B1]"> / </span>
+                    <span className="text-[#0B6B2E]">{summary.totalForm2.toLocaleString()}</span>
+                  </span>
+                )}
+              </div>
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0A5B8D] shrink-0">
+                {showDailyTotals ? 'Hide' : `${dates.length}d`}
+                {showDailyTotals ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </span>
+            </button>
+
+            {showDailyTotals && (
+              <div className="border-t border-black/[0.06] bg-white p-2 grid grid-cols-3 gap-1.5">
+                {dates.map((dateKey) => {
+                  const { short, weekday } = formatDateHeader(dateKey);
+                  const ct = columnTotals[dateKey] || { form1: 0, form2: 0, total: 0 };
+                  return (
+                    <div
+                      key={dateKey}
+                      className="rounded-lg border border-black/[0.06] bg-[#F8F9FA] px-2 py-1.5 text-center"
+                    >
+                      <div className="text-[10px] text-[#68707D] leading-tight">
+                        {weekday} · {short}
+                      </div>
+                      {effectiveViewMode === 'split' ? (
+                        <div className="mt-0.5 leading-tight tabular-nums">
+                          <div className="text-xs font-semibold text-[#14181F]">{ct.total}</div>
+                          <div className="text-[10px] font-medium">
+                            <span className="text-[#0A5B8D]">{ct.form1}</span>
+                            <span className="text-[#9AA5B1]">/</span>
+                            <span className="text-[#0B6B2E]">{ct.form2}</span>
+                          </div>
+                        </div>
+                      ) : effectiveViewMode === 'form1' ? (
+                        <div className="mt-0.5 text-xs font-semibold tabular-nums text-[#0A5B8D]">{ct.form1}</div>
+                      ) : effectiveViewMode === 'form2' ? (
+                        <div className="mt-0.5 text-xs font-semibold tabular-nums text-[#0B6B2E]">{ct.form2}</div>
+                      ) : (
+                        <div className="mt-0.5 text-xs font-semibold tabular-nums text-[#14181F]">{ct.total}</div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Surveyor Cards */}
+        {rows.map((row) => {
+          const activeDates = dates.filter((dateKey) => {
+            const cell = row.byDate[dateKey] || { form1: 0, form2: 0, total: 0 };
+            if (effectiveViewMode === 'form1') return cell.form1 > 0;
+            if (effectiveViewMode === 'form2') return cell.form2 > 0;
+            return cell.total > 0;
+          });
+          const isExpanded = Boolean(expandedRows[row.key]);
+          const visibleDates = isExpanded ? activeDates : activeDates.slice(0, 6);
+          const hiddenCount = activeDates.length - visibleDates.length;
+
+          return (
+            <div
+              key={row.key}
+              className="rounded-xl border border-black/[0.08] bg-white p-3 space-y-2.5"
+            >
+              {/* Card Header: Surveyor + Totals */}
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-semibold text-[#14181F] break-words leading-snug">
+                    {row.surveyor}
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-[#68707D] tabular-nums">
+                    {row.activeDays} {row.activeDays === 1 ? 'active day' : 'active days'} · avg {row.avgPerActiveDay}/d
+                  </p>
+                </div>
+
+                <div className="text-right shrink-0">
+                  <div className="inline-flex items-baseline gap-1 rounded-lg bg-[#F1F3F5] px-2.5 py-1">
+                    <span className="text-[10px] font-medium uppercase tracking-wide text-[#525866]">Total</span>
+                    <span className="text-sm font-bold tabular-nums text-[#14181F]">
+                      {row.grandTotal.toLocaleString()}
+                    </span>
+                  </div>
+                  {hasForm2 && (
+                    <div className="mt-1 flex items-center justify-end gap-2 text-[11px] font-medium tabular-nums">
+                      <span className="inline-flex items-center gap-1 text-[#0A5B8D]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#0A5B8D]" />
+                        {row.totalForm1.toLocaleString()}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[#0B6B2E]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#0B6B2E]" />
+                        {row.totalForm2.toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Daily Submissions Grid (wraps cleanly, zero horizontal scroll) */}
+              {activeDates.length > 0 ? (
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {visibleDates.map((dateKey) => {
+                      const { short, weekday } = formatDateHeader(dateKey);
+                      const cell = row.byDate[dateKey] || { form1: 0, form2: 0, total: 0 };
+
+                      if (effectiveViewMode === 'split') {
+                        return (
+                          <div
+                            key={dateKey}
+                            className="rounded-lg border border-black/[0.06] bg-[#F8F9FA] px-2 py-1.5 text-center"
+                          >
+                            <div className="text-[10px] text-[#68707D] leading-tight truncate">
+                              {weekday} · {short}
+                            </div>
+                            <div className="mt-1 text-xs font-semibold text-[#14181F] tabular-nums leading-none">
+                              {cell.total}
+                            </div>
+                            <div className="mt-0.5 text-[10px] font-medium tabular-nums leading-none">
+                              <span className="text-[#0A5B8D]">{cell.form1}</span>
+                              <span className="text-[#CBD2D9]"> / </span>
+                              <span className="text-[#0B6B2E]">{cell.form2}</span>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      const val =
+                        effectiveViewMode === 'form1'
+                          ? cell.form1
+                          : effectiveViewMode === 'form2'
+                            ? cell.form2
+                            : cell.total;
+                      const palette =
+                        effectiveViewMode === 'form1'
+                          ? 'blue'
+                          : effectiveViewMode === 'form2'
+                            ? 'emerald'
+                            : 'combined';
+
+                      return (
+                        <div
+                          key={dateKey}
+                          className="rounded-lg border border-black/[0.06] bg-[#F8F9FA] px-2 py-1.5 text-center flex flex-col items-center"
+                        >
+                          <div className="text-[10px] text-[#68707D] leading-tight truncate w-full">
+                            {weekday} · {short}
+                          </div>
+                          <span
+                            className={`mt-1 inline-flex min-w-[34px] items-center justify-center rounded-md px-2 py-0.5 text-xs tabular-nums ${getHeatClass(
+                              val,
+                              maxForMode,
+                              palette
+                            )}`}
+                          >
+                            {val}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {activeDates.length > 6 && (
+                    <button
+                      type="button"
+                      onClick={() => toggleRowDates(row.key)}
+                      className="flex w-full items-center justify-center gap-1 rounded-lg bg-[#F8F9FA] py-1.5 text-[11px] font-medium text-[#0A5B8D] active:bg-[#E8ECF0]"
+                    >
+                      {isExpanded ? (
+                        <>
+                          Show fewer days <ChevronUp className="h-3.5 w-3.5" />
+                        </>
+                      ) : (
+                        <>
+                          Show +{hiddenCount} more {hiddenCount === 1 ? 'day' : 'days'}{' '}
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[11px] text-[#86868B] italic">No submissions in this view</p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop / Tablet Matrix Table */}
+      <div className="hidden md:block rounded-xl border border-black/[0.08] bg-white overflow-hidden">
+        <div className="matrix-scroll overflow-x-auto max-h-[68vh]">
         <table className="w-full border-separate border-spacing-0 text-left text-sm">
           <thead className="sticky top-0 z-20 bg-[#F8F9FA]">
             <tr>
@@ -298,5 +546,6 @@ export default function MatrixTable({
         </table>
       </div>
     </div>
+    </>
   );
 }

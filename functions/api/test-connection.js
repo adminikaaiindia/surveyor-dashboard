@@ -7,9 +7,15 @@ import {
   suggestFields,
   jsonResponse,
 } from './_helpers.js';
+import { getSessionFromRequest } from './_authHelpers.js';
 
 export async function onRequestPost(context) {
   try {
+    const sessionUser = await getSessionFromRequest(context.request, context.env);
+    if (!sessionUser) {
+      return jsonResponse({ ok: false, error: 'Authentication required.' }, 401);
+    }
+
     const body = await context.request.json();
     const {
       url,
@@ -26,7 +32,8 @@ export async function onRequestPost(context) {
     const normalizedUrl = applyKoboQueryParams(normalizeUrl(url, preset), { limit: 25 });
     const headers = buildHeaders(
       { authType, token, username, password, customHeaderName, customHeaderValue },
-      context.env?.KOBO_TOKEN || ''
+      context.env?.KOBO_TOKEN || '',
+      normalizedUrl
     );
 
     const response = await fetch(normalizedUrl, { headers });

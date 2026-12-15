@@ -114,4 +114,39 @@ export const VILLAGE_SAMPLES = {
     typeLabels: { '1': 'Gram Panchayat', '2': 'Municipal Council' },
     villages: [],
   },
+
+  agnat_c3: {
+    form1VillageField: 'school_id',
+    form2VillageField: 'school_id',
+    genderField: 'D2', // '1' = Girl, '2' = Boy
+    showGenderAgeQuotas: true,
+    groupByField: 'type', // 'Co-ed' | 'Boys only' | 'Girls only'
+    entityLabel: 'School',
+    entityPlural: 'Schools',
+    villages: [
+      // East Singhbhum (S01–S10 / E01–E10) — Total Target = 800
+      { id: 'E01', name: 'S01 (E01) — Model School Chakulia', state: 'Jharkhand', district: 'East Singhbhum', block: 'Urban', type: 'Co-ed', target: 80, targetBoys10_14: 20, targetBoys15_18: 26, targetGirls10_14: 17, targetGirls15_18: 17, codes: ['E01', 'S01'] },
+      { id: 'E02', name: "S02 (E02) — Upgraded +2 School People's Academy New Baradwari", state: 'Jharkhand', district: 'East Singhbhum', block: 'Urban', type: 'Co-ed', target: 80, targetBoys10_14: 20, targetBoys15_18: 26, targetGirls10_14: 17, targetGirls15_18: 17, codes: ['E02', 'S02'] },
+      { id: 'E03', name: 'S03 (E03) — Upgraded +2 School Tata Workers Union Kadma', state: 'Jharkhand', district: 'East Singhbhum', block: 'Urban', type: 'Co-ed', target: 80, targetBoys10_14: 20, targetBoys15_18: 26, targetGirls10_14: 17, targetGirls15_18: 17, codes: ['E03', 'S03'] },
+      { id: 'E04', name: 'S04 (E04) — Model School Dhalbhumgarh', state: 'Jharkhand', district: 'East Singhbhum', block: 'Rural', type: 'Co-ed', target: 80, targetBoys10_14: 20, targetBoys15_18: 26, targetGirls10_14: 17, targetGirls15_18: 17, codes: ['E04', 'S04'] },
+      { id: 'E05', name: 'S05 (E05) — Model School Dumaria', state: 'Jharkhand', district: 'East Singhbhum', block: 'Rural', type: 'Co-ed', target: 80, targetBoys10_14: 20, targetBoys15_18: 26, targetGirls10_14: 17, targetGirls15_18: 17, codes: ['E05', 'S05'] },
+      { id: 'E06', name: 'S06 (E06) — Model School Ghatshila', state: 'Jharkhand', district: 'East Singhbhum', block: 'Rural', type: 'Co-ed', target: 80, targetBoys10_14: 20, targetBoys15_18: 25, targetGirls10_14: 18, targetGirls15_18: 17, codes: ['E06', 'S06'] },
+      { id: 'E07', name: 'S07 (E07) — Upg Govt +2S Adivasi Sitaramdera', state: 'Jharkhand', district: 'East Singhbhum', block: 'Urban', type: 'Co-ed', target: 80, targetBoys10_14: 20, targetBoys15_18: 25, targetGirls10_14: 17, targetGirls15_18: 18, codes: ['E07', 'S07'] },
+      { id: 'E08', name: 'S08 (E08) — Netaji Subhash Chandra Bose Avasiya Vidyalaya Lakhaidih Dumaria', state: 'Jharkhand', district: 'East Singhbhum', block: 'Rural', type: 'Boys only', target: 80, targetBoys10_14: 60, targetBoys15_18: 20, targetGirls10_14: 0, targetGirls15_18: 0, codes: ['E08', 'S08'] },
+      { id: 'E09', name: 'S09 (E09) — Upgraded +2 Jamshedpur Balika Vidyalay Sakchi', state: 'Jharkhand', district: 'East Singhbhum', block: 'Urban', type: 'Girls only', target: 80, targetBoys10_14: 0, targetBoys15_18: 0, targetGirls10_14: 40, targetGirls15_18: 40, codes: ['E09', 'S09'] },
+      { id: 'E10', name: 'S10 (E10) — J B A V Gurabanda', state: 'Jharkhand', district: 'East Singhbhum', block: 'Rural', type: 'Girls only', target: 80, targetBoys10_14: 0, targetBoys15_18: 0, targetGirls10_14: 40, targetGirls15_18: 40, codes: ['E10', 'S10'] },
+
+      // Dumka (S11–S20 / D01–D10) — Total Target = 800
+      { id: 'D01', name: 'S11 (D01) — RA +2 H.S. Jarmundi', state: 'Jharkhand', district: 'Dumka', block: 'Urban', type: 'Co-ed', target: 80, targetBoys10_14: 11, targetBoys15_18: 29, targetGirls10_14: 19, targetGirls15_18: 21, codes: ['D01', 'S11'] },
+      { id: 'D02', name: 'S12 (D02) — +2 Zila HS, Dumka', state: 'Jharkhand', district: 'Dumka', block: 'Urban', type: 'Co-ed', target: 80, targetBoys10_14: 11, targetBoys15_18: 29, targetGirls10_14: 19, targetGirls15_18: 21, codes: ['D02', 'S12'] },
+      { id: 'D03', name: 'S13 (D03) — H.S. Karharbil', state: 'Jharkhand', district: 'Dumka', block: 'Urban', type: 'Co-ed', target: 80, targetBoys10_14: 25, targetBoys15_18: 15, targetGirls10_14: 25, targetGirls15_18: 15, codes: ['D03', 'S13'] },
+      { id: 'D04', name: 'S14 (D04) — Upgrade +2 Govt H.S. Chapakandar', state: 'Jharkhand', district: 'Dumka', block: 'Rural', type: 'Co-ed', target: 80, targetBoys10_14: 11, targetBoys15_18: 29, targetGirls10_14: 19, targetGirls15_18: 21, codes: ['D04', 'S14'] },
+      { id: 'D05', name: 'S15 (D05) — Upgrade +2 Govt H.S. Kundapahari', state: 'Jharkhand', district: 'Dumka', block: 'Rural', type: 'Co-ed', target: 80, targetBoys10_14: 11, targetBoys15_18: 29, targetGirls10_14: 19, targetGirls15_18: 21, codes: ['D05', 'S15'] },
+      { id: 'D06', name: 'S16 (D06) — Govt +2 H.S. Haripur', state: 'Jharkhand', district: 'Dumka', block: 'Rural', type: 'Co-ed', target: 80, targetBoys10_14: 11, targetBoys15_18: 29, targetGirls10_14: 19, targetGirls15_18: 21, codes: ['D06', 'S16'] },
+      { id: 'D07', name: 'S17 (D07) — Netaji Subhash Chandra Bose Avasiya Vidyalay', state: 'Jharkhand', district: 'Dumka', block: 'Rural', type: 'Boys only', target: 80, targetBoys10_14: 80, targetBoys15_18: 0, targetGirls10_14: 0, targetGirls15_18: 0, codes: ['D07', 'S17'] },
+      { id: 'D08', name: 'S18 (D08) — Santhal Awasiya Vidyalay Masalia', state: 'Jharkhand', district: 'Dumka', block: 'Rural', type: 'Boys only', target: 80, targetBoys10_14: 40, targetBoys15_18: 40, targetGirls10_14: 0, targetGirls15_18: 0, codes: ['D08', 'S18'] },
+      { id: 'D09', name: 'S19 (D09) — +2 Kanya H.S. Dumka', state: 'Jharkhand', district: 'Dumka', block: 'Urban', type: 'Girls only', target: 80, targetBoys10_14: 0, targetBoys15_18: 0, targetGirls10_14: 40, targetGirls15_18: 40, codes: ['D09', 'S19'] },
+      { id: 'D10', name: 'S20 (D10) — KGBV Kathikund', state: 'Jharkhand', district: 'Dumka', block: 'Rural', type: 'Girls only', target: 80, targetBoys10_14: 0, targetBoys15_18: 0, targetGirls10_14: 40, targetGirls15_18: 40, codes: ['D10', 'S20'] },
+    ],
+  },
 };

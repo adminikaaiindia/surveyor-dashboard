@@ -1,5 +1,3 @@
-import * as XLSX from 'xlsx';
-
 /**
  * Safely extract a value from a record.
  * Checks direct property first (for Kobo group keys like "info/surveyor_name"),
@@ -459,7 +457,7 @@ function sanitizeSheetName(raw, fallback = 'Submissions') {
 /**
  * Build a worksheet from filtered Kobo form submission records.
  */
-function buildSubmissionsSheet(filteredItems) {
+function buildSubmissionsSheet(XLSX, filteredItems) {
   if (!filteredItems.length) {
     return XLSX.utils.aoa_to_sheet([['No matching submissions for the selected filters']]);
   }
@@ -498,7 +496,7 @@ function buildSubmissionsSheet(filteredItems) {
  * Export filtered raw form submission data to an Excel (.xlsx) workbook.
  * Respects active State, District, Date Range, Surveyor Search, and View Mode filters.
  */
-export function exportSubmissionsExcel({
+export async function exportSubmissionsExcel({
   form1Records = [],
   form2Records = [],
   form1Config,
@@ -508,6 +506,7 @@ export function exportSubmissionsExcel({
   projectLabel = 'Submissions',
   filters = {},
 }) {
+  const XLSX = await import('xlsx');
   const effectiveViewMode = hasForm2 ? viewMode : 'form1';
   const includeForm1 = effectiveViewMode !== 'form2';
   const includeForm2 = hasForm2 && effectiveViewMode !== 'form1';
@@ -532,7 +531,7 @@ export function exportSubmissionsExcel({
     const shortName1 = form1Config?.name?.includes(' - ')
       ? form1Config.name.split(' - ').pop()
       : form1Config?.name || 'Form 1';
-    addUniqueSheet(buildSubmissionsSheet(f1Filtered), shortName1, 'Form 1');
+    addUniqueSheet(buildSubmissionsSheet(XLSX, f1Filtered), shortName1, 'Form 1');
   }
 
   if (includeForm2) {
@@ -540,7 +539,7 @@ export function exportSubmissionsExcel({
     const shortName2 = form2Config?.name?.includes(' - ')
       ? form2Config.name.split(' - ').pop()
       : form2Config?.name || 'Form 2';
-    addUniqueSheet(buildSubmissionsSheet(f2Filtered), shortName2, 'Form 2');
+    addUniqueSheet(buildSubmissionsSheet(XLSX, f2Filtered), shortName2, 'Form 2');
   }
 
   const sanitizeFile = (str) =>
@@ -566,7 +565,7 @@ export function exportSubmissionsExcel({
 /**
  * Export filtered matrix table to an Excel (.xlsx) workbook with a Daily Matrix sheet and Filter Summary sheet.
  */
-export function exportMatrixExcel({
+export async function exportMatrixExcel({
   matrix,
   viewMode,
   hasForm2 = true,
@@ -575,6 +574,7 @@ export function exportMatrixExcel({
   form2Name = 'Form 2',
   filters = {},
 }) {
+  const XLSX = await import('xlsx');
   const { dates, rows, columnTotals, summary } = matrix;
   const effectiveViewMode = hasForm2 ? viewMode : 'form1';
 

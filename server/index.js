@@ -3,7 +3,35 @@ import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
-import { applyKoboQueryParams } from '../functions/api/_helpers.js';
+import { applyKoboQueryParams, isKoboHost } from '../functions/api/_helpers.js';
+import { createShareLink, verifyShareLink, isUrlAllowedForProject } from '../functions/api/_shareHelpers.js';
+import {
+  getSessionFromRequest,
+  isEmailAllowed,
+  createSessionToken,
+  buildSessionCookieHeader,
+  buildClearSessionCookieHeader,
+  verifySupabaseAccessToken,
+} from '../functions/api/_authHelpers.js';
+
+// In-memory KV shim for local development
+const localShareStore = new Map();
+const localShareKv = {
+  async get(key) {
+    const entry = localShareStore.get(key);
+    if (!entry) return null;
+    if (entry.expiresAt && Date.now() > entry.expiresAt) {
+      localShareStore.delete(key);
+      return null;
+    }
+    return entry.value;
+  },
+  async put(key, value, opts) {
+    const expiresAt = opts?.expirationTtl ? Date.now() + opts.expirationTtl * 1000 : null;
+    localShareStore.set(key, { value, expiresAt });
+  },
+};
+const localEnv = () => ({ ...process.env, SHARE_LINKS: localShareKv });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -207,8 +235,77 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, timestamp: new Date().toISOString() });
 });
 
+app.get('/api/auth/me', async (req, res) => {
+  const env = localEnv();
+  const user = await getSessionFromRequest(req, env);
+  const supabaseUrl = (env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  res.json({
+    ok: true,
+    authenticated: Boolean(user),
+    user: user || null,
+    googleAuthEnabled: Boolean(supabaseUrl && env.SUPABASE_ANON_KEY),
+    supabaseUrl,
+  });
+});
+
+app.post('/api/auth/supabase-session', async (req, res) => {
+  try {
+    const env = localEnv();
+    const accessToken = String(req.body?.access_token || '').trim();
+    if (!accessToken) return res.status(400).json({ ok: false, error: 'Missing sign-in token.' });
+    const verified = await verifySupabaseAccessToken(accessToken, env);
+    if (!isEmailAllowed(verified.email, env)) {
+      return res.status(403).json({ ok: false, error: `Access denied: ${verified.email} is not authorized. Only employees of the IKAAI organization can sign in.` });
+    }
+    const token = await createSessionToken(verified, env);
+    res.setHeader('Set-Cookie', buildSessionCookieHeader(token, `${req.protocol}://${req.get('host')}`));
+    res.json({ ok: true, user: verified });
+  } catch (err) {
+    res.status(401).json({ ok: false, error: err.message || 'Sign-in failed.' });
+  }
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  res.setHeader('Set-Cookie', buildClearSessionCookieHeader(`${req.protocol}://${req.get('host')}`));
+  res.json({ ok: true });
+});
+
+app.post('/api/share/create', async (req, res) => {
+  try {
+    const env = localEnv();
+    const user = await getSessionFromRequest(req, env);
+    if (!user) return res.status(401).json({ ok: false, error: 'Sign in required to create share links.' });
+    const { token, config } = await createShareLink(req.body || {}, env, user.email);
+    const origin = `${req.protocol}://${req.get('host')}`;
+    res.json({
+      ok: true,
+      token,
+      url: `${origin}/s/${token}`,
+      config,
+    });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message || 'Could not create share link.' });
+  }
+});
+
+app.post('/api/share/verify', async (req, res) => {
+  try {
+    const result = await verifyShareLink(req.body?.token || '', localEnv());
+    if (!result.ok) {
+      return res.status(result.expired ? 410 : 403).json(result);
+    }
+    res.json(result);
+  } catch {
+    res.status(400).json({ ok: false, error: 'Invalid share link request.' });
+  }
+});
+
 app.post('/api/test-connection', async (req, res) => {
   try {
+    const sessionUser = await getSessionFromRequest(req, localEnv());
+    if (!sessionUser) {
+      return res.status(401).json({ ok: false, error: 'Authentication required.' });
+    }
     const {
       url,
       preset = 'kobo',
@@ -293,6 +390,7 @@ app.post('/api/test-connection', async (req, res) => {
 
 app.post('/api/proxy-fetch', async (req, res) => {
   try {
+    const env = localEnv();
     const {
       url,
       preset = 'kobo',
@@ -307,12 +405,24 @@ app.post('/api/proxy-fetch', async (req, res) => {
       maxPages = 25,
       fields = null,
       limit = 5000,
+      shareToken = '',
     } = req.body || {};
 
-    let nextUrl = applyKoboQueryParams(normalizeUrl(url, preset), { fields, limit });
+    const normalizedBaseUrl = normalizeUrl(url, preset);
+    const sessionUser = await getSessionFromRequest(req, env);
+    if (!sessionUser) {
+      if (!shareToken) return res.status(401).json({ ok: false, error: 'Authentication required.' });
+      const verified = await verifyShareLink(shareToken, env);
+      if (!verified.ok) return res.status(403).json({ ok: false, error: verified.error || 'Invalid share link.' });
+      if (!isUrlAllowedForProject(normalizedBaseUrl, verified.config.projectId)) {
+        return res.status(403).json({ ok: false, error: 'This share link is not authorized for the requested dataset.' });
+      }
+    }
+
+    let nextUrl = applyKoboQueryParams(normalizedBaseUrl, { fields, limit });
     const headers = buildHeaders({
       authType,
-      token,
+      token: token || (isKoboHost(nextUrl) ? '' : ' '),
       username,
       password,
       customHeaderName,
